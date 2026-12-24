@@ -40,13 +40,13 @@
 
   LS.Car = function (scene) {
     const mat = LS.toy(true), skin = LS.toy(true, null, false, LS.stickers()), root = new T.Group(), body = new T.Group(), wheels = [], flames = new Flames(scene), V = (a) => new T.Vector3(...a);
-    root.add(body); scene.add(root); const man = LS.Driver(scene, body, mat);
+    root.add(body); scene.add(root); const man = LS.Driver(scene, body, mat); LS.Styles.watch(scene);
     let tier = {}, roller = null, mast = null, bend = 0, bendV = 0, R = [0.46, 0.44], parts = {}, spin = 0, fan = null, wingL = null, wingR = null, fold = 1, nudge = 0, shaky = [], pivot = REST, lift = 0, sag = -0.36, pitch0 = 0, clock = 0;
     let by = 0, bv = 0, bp = 0, bpv = 0, roll = 0, was = null, upF = 0, upR = 0, axS = 0, ayS = 0, azS = 0; const touch = [new T.Vector3(), new T.Vector3()], skid = [];
     const plateC = LS.canvas(440, 128, () => {}), plate = new T.Mesh(new T.PlaneGeometry(0.60, 0.175), LS.bend(new T.MeshStandardMaterial({ map: LS.tex(plateC, { clamp: true }), roughness: 0.7, side: T.DoubleSide }), 'plain')); plate.castShadow = true;
     const hang = new T.Group(); plate.position.y = -0.10; hang.add(plate); hang.position.set(0.12, 0.66, 2.13); body.add(hang);
     const glow = new T.Mesh(new T.PlaneGeometry(4.6, 6.8).rotateX(-Math.PI / 2), LS.bend(new T.MeshBasicMaterial({ map: LS.dot(), color: '#48E4FF', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic')); glow.renderOrder = 3; root.add(glow);
-    const SKIN = /^(hotrod|nosebits|doors|shell_)/, PANEL = /^(frame|nosebits|doors|hoop|stand|perch|bumpers)$/; let own = false;      // own: he has chosen how it looks
+    const SKIN = /^(hotrod|nosebits|doors|shell_|lid_)/, PANEL = /^(frame|nosebits|doors|hoop|stand|perch|bumpers)$/; let own = false;      // own: he has chosen how it looks
     const mesh = (n, p, parent) => { const m = new T.Mesh(own && PANEL.test(n) ? LS.painted(n) : LS.model(n), SKIN.test(n) ? skin : mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(...p); m.userData.home = m.position.clone(); (parent || body).add(m); m.userData.name = n; return m; };
     parts.frame = [mesh('frame', [0, 0, 0])];
     /* ----- the parachute that stops him past the line: an old army one, patched ----- */
@@ -67,15 +67,15 @@
     function build(save, only) {
       for (const k in parts) if (k !== 'frame') for (const m of parts[k]) m.removeFromParent(); parts = { frame: parts.frame };
       for (const w of wheels) w.removeFromParent(); wheels.length = 0; if (wingL) { wingL.removeFromParent(); wingR.removeFromParent(); wingL = wingR = null; } fan = null; tier = {}; shaky = [];
-      for (const id of Sim.UP_IDS) tier[id] = only ? only[id] | 0 : tierOf(id, (save.up && save.up[id]) | 0); const K = LS.Looks, wear = Object.assign(K.fresh(), save.wear), pickOf = (k) => { const q = K.KIND[k][wear[k]]; return q ? q.id : ''; }, shell = LS.has('shell_' + pickOf('car')) ? pickOf('car') : ''; roller = null; mast = null; own = !!((save.paint | 0) || wear.finish || wear.deco); for (const m of parts.frame || []) if (m.userData.name === 'frame') m.geometry = own ? LS.painted('frame') : LS.model('frame');
+      for (const id of Sim.UP_IDS) tier[id] = only ? only[id] | 0 : tierOf(id, (save.up && save.up[id]) | 0); const K = LS.Looks, wear = Object.assign(K.fresh(), save.wear), pickOf = (k) => { const q = K.KIND[k][wear[k]]; return q ? q.id : ''; }, shell = LS.has('shell_' + pickOf('car')) ? pickOf('car') : ''; roller = null; mast = null; const sty = LS.Styles.idFor(save); own = !!((save.paint | 0) || wear.finish || wear.deco || sty || (K.CAR[wear.car] || K.CAR[0]).stock); for (const m of parts.frame || []) if (m.userData.name === 'frame') m.geometry = own ? LS.painted('frame') : LS.model('frame');
       const t = tier, P = (id, n, at, parent) => { const m = mesh(n, HP[at] || at || [0, 0, 0], parent); (parts[id] = parts[id] || []).push(m); return m; }, loose = (m, k) => { shaky.push([m, k, shaky.length * 1.7]); return m; }, both = (id, n, x, y, z) => { for (const s of [1, -1]) { const m = P(id, n, [s * x, y, z]); m.scale.x = s; loose(m, 0.10); } };
       const [r, x, up] = WHEEL[t.wheels]; lift = up; R = t.wheels > 2 ? [r, r] : [0.46, 0.44];
       if (t.wheels) for (const back of [1, 0]) { if (!back && t.wheels < 2) break; for (const sx of [1, -1]) {
         const w = new T.Group(), rr = R[back ? 0 : 1], s = mesh(t.wheels > 2 ? 'wheel_' + (t.wheels - 2) : back ? 'barrow' : 'pramwheel', [0, 0, 0], w); s.scale.x = sx; w.position.set(sx * (t.wheels > 2 ? x : back ? 0.96 : 0.94), rr, back ? 1.25 : -1.25); w.userData = { front: !back, home: w.position.clone(), sx, r: rr, wob: t.wheels < 3 ? 0.10 : 0 }; root.add(w); wheels.push(w); (parts.wheels = parts.wheels || []).push(w);
       } }
-      const bump = t.body >= 2 && LS.has('bmp_' + pickOf('bump')) ? pickOf('bump') : ''; if (shell) loose(P('body', 'shell_' + shell), 0.008);
+      const bump = t.body >= 2 && LS.has('bmp_' + pickOf('bump')) ? pickOf('bump') : ''; if (shell) { loose(P('body', 'shell_' + shell), 0.008); if (!t.engine && LS.has('lid_' + shell)) loose(P('body', 'lid_' + shell), 0.008); }      // the bonnet is only on while there is no engine to come through it
       else if (t.body < 5) P('body', t.body ? 'armchair' : 'crateseat'); else P('body', bump ? 'hotrod_bare' : 'hotrod');
-      hang.position.set(...(TAG[bump] || [0.12, 0.66, 2.13])); if (bump) loose(P('body', 'bmp_' + bump), 0.02); else if (t.body >= 2 && t.body < 5) loose(P('body', 'bumpers'), 0.02); if (t.body >= 6 && LS.has('roller')) { P('body', 'yoke'); roller = P('body', 'roller', [0, 0.68, -3.02]); }
+      const OWN = { ioniq: [0, 1.04, 2.095, 1], comic: [0, 0.70, 2.165], ink: [0, 0.62, 2.30], sketch: [0, 0.70, 2.235], anime: [0, 0.72, 2.21] }[shell]; hang.position.set(...(OWN && (!bump || OWN[3]) ? OWN.slice(0, 3) : TAG[bump] || [0.12, 0.66, 2.13]));      /* these bodies have a place for the plate. 1: it stays there whatever bumper he buys */ if (bump) loose(P('body', 'bmp_' + bump), 0.02); else if (t.body >= 2 && t.body < 5 && !OWN) loose(P('body', 'bumpers'), 0.02);      /* they would cover the lights and the faces */ if (t.body >= 6 && LS.has('roller')) { P('body', 'yoke'); roller = P('body', 'roller', [0, 0.68, -3.02]); }
       if (!shell && t.body >= 3 && t.body < 5) { loose(P('body', 'nosebits'), 0.02); if (own) for (const s of [1, -1]) { const m = new T.Mesh(LS.painted('mudguard', [s * 0.95, 0.46, -1.25, s]), skin); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData = { home: m.position.clone(), name: 'mudguard' }; body.add(m); parts.body.push(m); loose(m, 0.03); } else both('body', 'mudguard', 0.95, 0.46, -1.25); } if (!shell && t.body === 4) loose(P('body', 'doors'), 0.03);
       if (t.engine === 1) loose(P('engine', 'mower'), 0.05); if (t.engine === 2) loose(P('engine', 'v8'), 0.02); if (t.engine >= 3) { P('engine', 'v8b'); loose(P('engine', 'eng2', [0, 1.12, -1.28]), 0.012); } if (t.engine >= 4) P('engine', 'zoomies', [0, 1.05, -1.28]);
       if ((t.engine >= 5 || t.wings === 1 || t.wings === 2 || t.wings === 3) && t.body < 5) P(t.wings ? 'wings' : 'engine', 'stand');
@@ -88,15 +88,15 @@
       else { if (t.coins === 1) loose(P('coins', 'mag1', 'nose'), 0.08); if (t.coins >= 2 && !bump) loose(P('coins', 'scoop', 'nose'), 0.03); if (t.coins >= 3) P('coins', 'mag2', 'nose'); if (t.coins >= 4) P('coins', 'crest', [0, 0.72, -1.70]); }
       const high = t.rocket >= 4 || (t.body >= 5 && (t.engine >= 5 || t.rocket >= 2)); man.g.position.y = high ? 1.05 : 0; if (high) loose(P('body', 'perch'), 0.02);      // a bar stool on a ram, or nobody would see him over all that
       const top = pickOf('top'); if (LS.has('aerial')) { mast = new T.Group(); mast.position.set(...(t.wings >= 3 || t.rocket >= 2 ? [0.66, 0.66, -1.80] : [0.62, 0.66, 1.78])); body.add(mast); (parts.top = parts.top || []).push(mast); if (top && LS.has('top_' + top)) { mesh('aerial', [0, 0, 0], mast); const q = mesh('top_' + top, [0, 1.70, 0], mast); q.userData.top = true; } else mast.visible = false; }
-      man.wear(pickOf('hat')); paint(save); letter(save.plate); glow.material.color.set(t.wheels === 6 || t.fuel >= 3 ? '#48E4FF' : '#FF8A2B');
+      man.wear(pickOf('hat')); paint(save); letter(save.plate); LS.Styles.dress(api, sty); glow.material.color.set(t.wheels === 6 || t.fuel >= 3 ? '#48E4FF' : '#FF8A2B'); LS.Styles.wear(save, t);
     }
     // Colour, finish and stickers. "As found" is the paint the car came with, rust and all, getting tidier as the body does.
     function paint(save) {
-      const K = LS.Looks, w = Object.assign(K.fresh(), save.wear), p = K.PAINT[save.paint] || K.PAINT[0], f = K.FINISH[w.finish] || K.FINISH[0], U = LS.U, gold = tier.coins >= 4 ? 1 : 0; LS.dress(p, f, gold, RUST[tier.body | 0]); const d = K.DECO[w.deco]; LS.sticker(d ? d.id : '', p); void U;
+      const K = LS.Looks, w = Object.assign(K.fresh(), save.wear), st = (K.CAR[w.car] || K.CAR[0]).stock, q = K.PAINT[save.paint] || K.PAINT[0], p = st && !(save.paint | 0) ? Object.assign({}, q, st) : q, f = st && !(w.finish | 0) ? Object.assign({ rust: 0, clean: 0.85 }, st, save.paint | 0 ? { r: q.r === undefined ? st.r : q.r, m: q.m === undefined ? st.m : q.m } : null) : K.FINISH[w.finish] || K.FINISH[0], U = LS.U, gold = tier.coins >= 4 ? 1 : 0; LS.dress(p, f, gold, RUST[tierOf('body', (save.up && save.up.body) | 0)]); const d = K.DECO[w.deco]; LS.sticker(d ? d.id : '', p); void U;
     }
     function letter(text) {
       const x = plateC.getContext('2d'), Q = Sim.rng(9); x.fillStyle = '#D9A928'; x.fillRect(0, 0, 440, 128); x.strokeStyle = '#1B1712'; x.lineWidth = 6; x.strokeRect(8, 8, 424, 112); x.fillStyle = '#1B1712'; x.font = '92px Stencil, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((text || 'DAD 1').toUpperCase(), 220, 70, 392);
-      for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Q() < 0.6 ? '96,44,18' : '60,40,22'},${Q() * 0.5})`; x.beginPath(); x.ellipse(Q() * 440, Q() < 0.5 ? Q() * 26 : 128 - Q() * 34, 2 + Q() * 20, 1 + Q() * 9, 0, 0, 7); x.fill(); } plate.material.map.needsUpdate = true;
+      for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Q() < 0.6 ? '96,44,18' : '60,40,22'},${Q() * 0.5})`; x.beginPath(); x.ellipse(Q() * 440, Q() < 0.5 ? Q() * 26 : 128 - Q() * 34, 2 + Q() * 20, 1 + Q() * 9, 0, 0, 7); x.fill(); } (plate.userData.std || plate.material).map.needsUpdate = true;
     }
 
     // Feels where the ground is under one axle, so the wheels stay on it while the body moves.
@@ -123,26 +123,29 @@
       if (mast && mast.visible) { bendV += (-bend * 160 - bendV * 5 + azS * 1.1 - ayS * 0.25) * Math.min(dt, 0.02); bend = clamp(bend + bendV * Math.min(dt, 0.02), -0.7, 0.7); mast.rotation.set(-bend * 0.5, 0, Math.sin(clock * 23) * 0.05 * Math.min(1, v / 20) + clamp(axS * 0.006, -0.3, 0.3)); }
       chute.step(run, dt, o); if (fan) fan.rotation.z += dt * (6 + v * 0.7 + (o.revs || 0)); if (wingR) { fold += ((run.air || o.show === 'wings' ? 0 : 1) - fold) * Math.min(1, dt * 7); wingR.rotation.z = wingL.rotation.z = lerp(-0.08, 1.22, fold); }
       man.floor(run.track.ground(s, run.x)); man.update({ jx: run.jx || 0, air: Math.max(air, run.tumble > 0 ? 1 : 0), v, vy: run.vy, ax: axS, ay: ayS, az: azS, wild: run.tumble > 0, pull: o.pull || 0, rough: run.air ? 0.1 : rattle, mood: o.mood || '', still: !!o.still, look: o.look || 0 }, dt);
+      LS.Styles.step(dt, wheels, man);
       root.updateMatrixWorld(true);
       for (let i = 0; i < 2; i++) { const m = wheels[i]; if (m) touch[i].setFromMatrixPosition(m.matrixWorld); else body.localToWorld(touch[i].set(i ? -0.46 : 0.46, 0.33, 1.7)); }
+      LS.Styles.run(dt, run, () => api.spot('hoop'));
       // fire
-      const on = drive && run.bat > 0 && !run.done, kf = (on ? 0.35 + 0.65 * clamp(v / Math.max(20, run.st.top), 0, 1) : 0) + (o.revs ? 0.5 : 0) + (run.shove > 0 ? 0.5 : 0), burn = run.burn > 0 ? Math.min(1, run.burn * 5) : 0, e = tier.engine; flames.begin();
+      const on = drive && run.bat > 0 && !run.done, kf = (on ? 0.35 + 0.65 * clamp(v / Math.max(20, run.st.top), 0, 1) : 0) + (o.revs ? 0.5 : 0) + (run.shove > 0 ? 0.5 : 0), burn = Math.max(run.burn > 0 ? Math.min(1, run.burn * 5) : 0, LS.Styles.trying()), e = tier.engine; flames.begin();
       if (e >= 4) for (const sx of [-1, 1]) for (const y of [0.40, 0.17, -0.06, -0.29]) flames.add(body, sx * 1.3, 1.81, -0.68 - y, 0.085, 0.6 * kf * (0.7 + 0.3 * Math.sin(clock * 50 + y * 30)), '#FF6A1A', 0.75, sx * 0.5);
       else if (e >= 2) for (const sx of [-1, 1]) for (const z of [-1.55, -1.25, -0.95]) flames.add(body, sx * 0.70, 0.80, z, 0.055, 0.34 * Math.max(0, kf - 0.45) * (0.6 + 0.4 * Math.sin(clock * 44 + z * 20)), '#FF7A1F', 0.2, sx * 1.2);
       if (e >= 5) flames.add(body, 0, 1.58, 2.90, 0.3, (1.2 + 2.2 * kf) * (kf > 0 ? 1 : 0), '#4AA6FF');
       const rk = HP.hoop, F = [[], [[0, 0.24, 0.55 + nudge, 0.12]], [[-0.56, 0.28, 0.84, 0.15], [0.56, 0.28, 0.84, 0.15]], [[-0.56, 0.34, 0.76, 0.2], [0.56, 0.34, 0.76, 0.2]], [[0, 0.5, 1.34, 0.34], [-0.58, 0.32, 1.2, 0.17], [0.58, 0.32, 1.2, 0.17]]][tier.rocket] || [];
-      if (burn) { if (F.length) for (const [x, y, z, r] of F) flames.add(body, x, rk[1] + y, rk[2] + z, r, (2.8 + tier.rocket * 0.8) * burn, '#FF7A1F'); else flames.add(body, 0, 0.9, 2.3, 0.26, 3.2 * burn, '#FF7A1F'); } flames.end();
-      const gl = (tier.wheels === 6 ? 0.55 : tier.fuel >= 3 ? 0.35 : 0) * (run.air ? 0.4 : 1) + burn * 0.5; glow.material.opacity = gl; glow.visible = gl > 0.01; glow.position.y = 0.09 - pivot;
+      if (burn) { if (F.length) for (const [i, [x, y, z, r]] of F.entries()) LS.Styles.flame(flames, body, x, rk[1] + y, rk[2] + z, r, (2.8 + tier.rocket * 0.8) * burn, i); else LS.Styles.flame(flames, body, 0, 0.9, 2.3, 0.26, 3.2 * burn, 0); } flames.end();
+      const gl = Math.max((tier.wheels === 6 ? 0.55 : tier.fuel >= 3 ? 0.35 : 0) * (run.air ? 0.4 : 1) + burn * 0.5, LS.Styles.under(glow, burn) * (run.air ? 0.4 : 1)); glow.material.opacity = gl; glow.visible = gl > 0.01; glow.position.y = 0.09 - pivot;
     }
 
-    return {
-      root, body, mat, skin, man, build, paint, letter, update, wheels, touch, tier: () => tier, parts: () => parts,
+    const api = {
+      root, body, mat, skin, man, plate, build, paint, letter, update, wheels, touch, tier: () => tier, parts: () => parts,
       // the corners of the frame that drag along the ground until he has wheels to hold them up
       skids() { skid.length = 0; if (tier.wheels > 1) return skid; const z = tier.wheels ? [-1.95] : [-1.9, 1.75]; for (const a of z) for (const x of [-0.5, 0.5]) skid.push(body.localToWorld(V([x, 0.32, a]))); return skid; },
       kick(n) { bv -= n; man.jolt(n * 0.5); }, pitch(n) { bpv += n; }, crash(v) { man.throwCap(v); man.dizzy(1.5); }, dizzy(t) { man.dizzy(t); },
-      spot(at) { return body.localToWorld(V(HP[at] || at)); }, HP, get crown() { return [0, 2.5 + man.g.position.y, 0.35]; }, get tip() { return mast ? [mast.position.x, 2.3, mast.position.z] : [0.62, 2.3, 1.78]; },
+      spot(at) { return body.localToWorld(V(at === 'hoop' && !tier.rocket ? [0, 0.55, 0.9] : HP[at] || at)); },      // with no rocket to come out of, the fire is out of the back of the car
+      HP, get crown() { return [0, 2.5 + man.g.position.y, 0.35]; }, get tip() { return mast ? [mast.position.x, 2.3, mast.position.z] : [0.62, 2.3, 1.78]; },
       settle() { by = bv = bp = bpv = roll = upF = upR = axS = ayS = azS = 0; was = null; pivot = REST; man.settle(); }, snap() { sag = tier.wheels === 0 ? -0.36 : tier.wheels === 1 ? -0.16 : 0; pitch0 = tier.wheels === 1 ? -0.119 : 0; },
-    };
+    }; return api;
   };
 
   /* ---------- a bendy tube: rubber bands, power beams, lightning ---------- */

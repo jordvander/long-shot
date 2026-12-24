@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // roughly how much of the wait each file is
-  const SIZE = { three: 5, sim: 1, models: 30, garage_models: 16, roller_model: 1, textures: 14, dad: 6, voice: 1, sfx: 14 }, ALL = 97, bar = document.querySelector('#load i'); let got = 0;
+  const SIZE = { three: 5, sim: 1, models: 30, garage_models: 16, garage2_models: 3, roller_model: 1, textures: 14, dad: 6, voice: 1, sfx: 14 }, ALL = 101, bar = document.querySelector('#load i'); let got = 0;
   document.addEventListener('load', (e) => { const s = e.target; if (!s || s.tagName !== 'SCRIPT' || !bar) return; got += SIZE[s.src.split('/').pop().split('.')[0].split('?')[0]] || 0.6; bar.style.transform = `scaleX(${Math.min(0.7, 0.04 + 0.66 * (got / ALL)).toFixed(3)})`; }, true);
 
   const S = (self.LongShotApp = { own: false, ask: null, on: null, done: null, is: () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches });

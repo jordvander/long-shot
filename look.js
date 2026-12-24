@@ -13,6 +13,7 @@
     uHaze: { value: LS.raw('#FFD08A') }, uFog: { value: 0.006 }, uSunV: { value: new V3(0, 0, 1) },
     uFloor: { value: 0 }, uMuddy: { value: 1 }, uNoise: { value: null },
     uShine: { value: new T.Vector4() }, uDeco: { value: null }, uDecoOn: { value: 0 },      // how clean, how sparkly, how deep the colour is; and what is painted on it
+    uRoom: { value: new T.Vector4(1, 0, 0, 0) },                   // which way round the kitchen is, and where in it he is
     uPane: { value: 0 },                                         // 1 indoors: the sun comes through the windows
   });
   LS.dir = new V3(-0.74, 0.50, 0.30).normalize();               // a low sun, off his left shoulder
@@ -36,31 +37,55 @@
     vec3 roadBend(vec3 mv){ float s = -dot(viewMatrix[2].xyz, mv - viewMatrix[3].xyz), d = s - uS0, far_ = max(0.0, abs(d) - 14.0); return mv + viewMatrix[0].xyz * (curveC(s) - uCv.x - uCv.y * d) - viewMatrix[1].xyz * (uBend * far_ * far_); }`;
   LS.BEND = '{ mvPosition.xyz = roadBend(mvPosition.xyz); gl_Position = projectionMatrix * mvPosition; }';
   LS.bendU = () => ({ uBend: U.uBend, uS0: U.uS0, uCv: U.uCv, uWay: U.uWay, uAmp: U.uAmp });
-  LS.setWay = (track) => { road = track; const w = track.way; U.uWay.value.set(w.p1, w.p2, w.from, w.to); U.uAmp.value.set(w.a1 * w.k, w.a2 * w.k); U.uBend.value = w.k ? 0.00042 : 0; };
+  LS.setWay = (track) => { road = track; const w = track.way; U.uWay.value.set(w.p1, w.p2, w.from, w.to); U.uAmp.value.set(w.a1 * w.k, w.a2 * w.k); U.uBend.value = w.k && !track.walk ? 0.00042 : 0; walk = track.walk; LS.swing.on = false; if (!walk) { LS.room.identity(); LS.dir.copy(DIR); U.uRoom.value.set(1, 0, 0, 0); } };
   LS.windAt = (s) => road.curve(s) - U.uCv.value.x - U.uCv.value.y * (s - U.uS0.value);         // the same thing, for the camera
   LS.dropAt = (s) => { const d = Math.max(0, Math.abs(s - U.uS0.value) - 14); return U.uBend.value * d * d; };
-  LS.wind = (s) => { U.uS0.value = s; U.uCv.value.set(road.curve(s), road.curveSlope(s)); };
+  // The kitchen's road really turns, but he still drives on a straight one. So the room, and the sun outside it, are swung round him as he goes,
+  // and whatever lies further on is put where the road has got to by then.
+  const now_ = [0, 0, 0, 0], then_ = [0, 0, 0, 0], DIR = LS.dir.clone(); let walk = null;
+  LS.room = new T.Matrix4(); LS.swing = { on: false, c: 1, n: 0, x: 0, z: 0, s: 0 };
+  LS.wind = (s) => {
+    const s0 = U.uS0.value; U.uS0.value = s; U.uCv.value.set(road.curve(s), road.curveSlope(s)); if (!walk) return;
+    const [X0, Z0, h0, l0] = now_; walk(s, now_); const [X, Z, h, l] = now_, c = Math.cos(h), n = Math.sin(h), W = LS.swing, x = X0 - X, z = Z0 - Z; W.on = !(l === l0 && l >= 0) && Math.abs(s - s0) < 6;
+    if (W.on) { W.c = Math.cos(h - h0); W.n = Math.sin(h - h0); W.x = c * x + n * z; W.z = c * z - n * x - s; W.s = s0; }      // how far everything loose in the air has to be moved round since the last picture
+    LS.room.set(c, 0, n, -(c * X + n * Z), 0, 1, 0, 0, -n, 0, c, n * X - c * Z - s, 0, 0, 0, 1); U.uRoom.value.set(c, n, X, Z); LS.dir.set(c * DIR.x + n * DIR.z, DIR.y, c * DIR.z - n * DIR.x);
+  };
+  const place_ = (s) => { walk(s, then_); if (then_[3] === now_[3] && then_[3] >= 0) return false; const x = then_[0] - now_[0], z = then_[1] - now_[1], c = U.uRoom.value.x, n = U.uRoom.value.y; then_[0] = c * x + n * z; then_[1] = c * z - n * x - U.uS0.value; return true; };
+  LS.fold = (M, s) => {
+    if (!walk || !place_(s)) return M; const E = M.elements, d = then_[2] - now_[2], c = Math.cos(d), n = Math.sin(d); E[14] += s;
+    for (let i = 0; i < 16; i += 4) { const a = E[i], b = E[i + 2]; E[i] = a * c - b * n; E[i + 2] = a * n + b * c; } E[12] += then_[0]; E[14] += then_[1]; return M;
+  };
+  LS.foldAt = (v) => { if (!walk || !place_(-v.z)) return v; const d = then_[2] - now_[2]; v.z = v.x * Math.sin(d) + then_[1]; v.x = v.x * Math.cos(d) + then_[0]; return v; };
+  LS.toRoom = (x, z, out) => { const R = U.uRoom.value, a = -z - U.uS0.value; out[0] = walk ? R.z + R.x * x + R.y * a : x; out[1] = walk ? R.w + R.y * x - R.x * a : z; return out; };
 
   const FOG = `#ifdef USE_FOG
       { float fd_ = vFogDepth, ff_ = 1.0 - exp(-pow(fd_ * uFog, 1.4)); ff_ = max(ff_, smoothstep(fogFar * 0.70, fogFar, fd_));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uHaze, pow(max(0.0, dot(normalize(vMv), uSunV)), 3.0)), ff_); }
     #endif`;
 
-  // Indoors the low sun only gets in where there is glass: one tall window every thirty metres down the left wall, with bars.
-  const PANES = `uniform float uPane; float panes(){ vec3 w = (vMv - viewMatrix[3].xyz) * mat3(viewMatrix); if (uPane < 0.5 || w.z < -360.3) return 1.0;
-      float q = max(0.0, w.x + 46.0), h = w.y + q * 0.676, t = mod(-w.z - q * 0.405 + 10.0, 30.0), e = 0.22 + q * 0.007;
+  LS.FOG = FOG;
+  // Indoors the low sun only gets in where there is glass: one tall window every thirty metres down the wall by the hob, with bars.
+  // Further in it comes through the glass in the roof, and at the far end through the open doors.
+  const PANES = `uniform float uPane; uniform vec4 uRoom;
+    float glass(vec2 p, float e, float w){ vec2 a = vec2(abs(mod(p.x + 27.0, 104.8) - 52.4), abs(mod(p.y + 216.6, 89.2) - 44.6)), b = smoothstep(vec2(w), vec2(-w), a - vec2(15.0, 12.0) + e); return b.x * b.y * smoothstep(0.30, 0.30 + w, abs(a.x - 5.0)); }
+    float skylight(vec2 p, float e){ return glass(p, e, 0.2); }
+    float panes(){ vec3 w = (vMv - viewMatrix[3].xyz) * mat3(viewMatrix); if (uPane < 0.5) return 1.0;
+      float a_ = -w.z - uS0; w.xz = uRoom.zw + vec2(uRoom.x * w.x + uRoom.y * a_, uRoom.y * w.x - uRoom.x * a_); if (w.z > ${(Sim.HOME.south + 0.4).toFixed(1)}) return 1.0;
+      float q = max(0.0, w.x + 46.0), up = 52.0 - w.y, d_ = (${Sim.HOME.south.toFixed(1)} - w.z) / 0.3; vec2 c_ = vec2(w.x - up * 1.48, w.z + up * 0.6);
+      float top_ = c_.x > -40.0 ? glass(c_, 0.0, 0.25 + up * 0.012) * smoothstep(62.0, 80.0, q) : 0.0, x_ = abs(w.x - 0.74 * d_ - ${Sim.walk(1500, [0, 0, 0, 0])[0].toFixed(2)}), y_ = w.y + 0.5 * d_, door_ = smoothstep(14.8, 14.0, x_) * smoothstep(44.0, 43.0, y_); if (q > 80.0) return max(top_, door_);
+      float h = w.y + q * 0.676, t = mod(-w.z - q * 0.405 + 10.0, 30.0), e = 0.22 + q * 0.007;
       float a = smoothstep(0.0, e, t) * smoothstep(16.0 + e, 16.0, t), b = smoothstep(0.35, 0.35 + e, abs(t - 8.0)), k = smoothstep(0.35, 0.35 + e, abs(mod(h, 13.0) - 6.5));
-      return a * b * k * smoothstep(15.0, 17.0, h); }\n`;
+      return max(a * b * k * smoothstep(15.0, 17.0, h) * smoothstep(80.0, 62.0, q), top_); }\n`;
   const SUNLIT = 'float panes_ = panes();\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= panes_;');
   if (!SUNLIT.includes('*= panes_')) console.warn('the sun shines through walls');
 
   // Everything that stands on the ground goes through here.
   function bend(mat, key, edit) {
     mat.onBeforeCompile = (s) => {
-      for (const k of ['uBend', 'uS0', 'uCv', 'uWay', 'uAmp', 'uTime', 'uHaze', 'uFog', 'uSunV', 'uPane']) s.uniforms[k] = U[k];
+      for (const k of ['uBend', 'uS0', 'uCv', 'uWay', 'uAmp', 'uTime', 'uHaze', 'uFog', 'uSunV', 'uPane', 'uRoom']) s.uniforms[k] = U[k];
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vMv;\n' + LS.WIND)
         .replace('#include <project_vertex>', '#include <project_vertex>\n' + LS.BEND + ' vMv = mvPosition.xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', 'uniform float uTime, uFog; uniform vec3 uHaze, uSunV; varying vec3 vMv;\n#include <common>\n' + PANES).replace('#include <lights_fragment_begin>', SUNLIT).replace('#include <fog_fragment>', FOG);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', 'uniform float uTime, uFog, uS0; uniform vec3 uHaze, uSunV; varying vec3 vMv;\n#include <common>\n' + PANES).replace('#include <lights_fragment_begin>', SUNLIT).replace('#include <fog_fragment>', FOG);
       if (edit) edit(s);
     };
     mat.customProgramCacheKey = () => key;
@@ -77,7 +102,7 @@
   function toy(isCar, more, gleam, own) {      // own: { key, deco (carries stickers), uniforms, edit }
     const m = new T.MeshStandardMaterial(Object.assign({ roughness: 1, metalness: 1 }, more));
     return bend(m, 'toy' + (isCar ? 'car' : '') + (gleam ? 'gleam' : '') + (LS.lite ? 'lite' : '') + (own ? own.key : ''), (s) => {
-      if (own && own.uniforms) Object.assign(s.uniforms, own.uniforms); if (isCar) for (const k of ['uShine', 'uDeco', 'uDecoOn']) s.uniforms[k] = U[k];
+      if (own && own.uniforms) Object.assign(s.uniforms, own.uniforms); if (isCar) for (const k of ['uShine', 'uDeco', 'uDecoOn']) s.uniforms[k] = U[k]; if (own && own.deco) for (const k of ['uGlow', 'uLive']) s.uniforms[k] = LS.Styles.G[k];
       for (const k of ['uPaint', 'uPaint2', 'uFinish', 'uRim', 'uDust', 'uMud', 'uFloor', 'uMuddy', 'uNoise', 'uPix']) s.uniforms[k] = U[k];
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
@@ -92,7 +117,7 @@
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
           ${isCar ? '#define TOYCAR\nuniform vec4 uShine; uniform sampler2D uDeco; uniform float uDecoOn; vec3 hue_(vec3 c, float a){ float q = cos(a); return max(vec3(0.0), c * q + cross(vec3(0.57735), c) * sin(a) + vec3(0.57735) * dot(vec3(0.57735), c) * (1.0 - q)); }' : ''}
-          ${own && own.deco ? '#define DECO' : ''}
+          ${own && own.deco ? '#define DECO\nvec4 lamp_ = vec4(0.0);\n' + LS.LIVE : ''}
           ${gleam ? '#define GLEAM' : ''}
           ${isCar ? '#define NEAT neat' : '#define NEAT 0.0'}
           ${LS.lite ? '#define LITE' : ''}
@@ -113,8 +138,8 @@
               vec2 fq = vP.xz * 15.0 + vP.y * 9.0; float fl = nz(fq, 15.0).r * 0.5 + nz(fq.yx * 1.9 + 0.3, 28.0).g * 0.5; base *= 1.0 + uShine.y * ((fl - 0.5) * 0.75 + (face_ - 0.62) * 0.8); mR = max(0.08, mR - uShine.y * max(0.0, fl - 0.60) * 0.5);
             }
             #ifdef DECO
-              if (uDecoOn > 0.5) { float sd_ = vO.x > 0.0 ? 1.0 : 0.0; vec2 ds = vec2(sd_ > 0.5 ? 0.5 - vP.z * 0.2 : 0.5 + vP.z * 0.2, 0.75 - sd_ * 0.25 + clamp((vP.y - 0.35) * 0.2, 0.004, 0.246)), dt_ = vec2(0.5 + vP.z * 0.2, clamp(0.25 - vP.x * 0.2, 0.004, 0.496));
-                vec4 d1 = texture2D(uDeco, ds), d2 = texture2D(uDeco, dt_), dk = mix(d2, d1, smoothstep(0.52, 0.70, abs(vO.x))); dk.a *= max(isP, isQ); base = mix(base, dk.rgb * shade_, dk.a); mM = mix(mM, mM * 0.45, dk.a); mR = mix(mR, max(mR, 0.2), dk.a); }
+              if (uDecoOn > 0.5) { vec3 pf_ = uDecoOn > 1.5 ? fold_(vP, vO.xyz) : vP; float sd_ = vO.x > 0.0 ? 1.0 : 0.0; vec2 ds = vec2(sd_ > 0.5 ? 0.5 - vP.z * 0.2 : 0.5 + vP.z * 0.2, 0.75 - sd_ * 0.25 + clamp((vP.y - 0.35) * 0.2, 0.004, 0.246)), dt_ = vec2(0.5 + pf_.z * 0.2, clamp(0.25 - vP.x * 0.2, 0.004, 0.496));
+                vec4 d1 = texture2D(uDeco, ds), d2 = texture2D(uDeco, dt_), dk = mix(d2, d1, smoothstep(0.52, 0.70, abs(vO.x))); if (uDecoOn > 1.5) { lamp_ = live_(dk.rgb, pf_) * max(isP, isQ); dk = vec4(0.0, 0.0, 0.0, lamp_.a); } dk.a *= max(isP, isQ); base = mix(base, dk.rgb * shade_, dk.a); mM = mix(mM, mM * 0.45, dk.a); mR = mix(mR, max(mR, 0.2), dk.a); }
             #endif
             float trim = uFinish.z * step(0.5, vM.y) * (1.0 - isP); base = mix(base, vec3(0.90, 0.52, 0.09) * shade_, trim); mR = mix(mR, 0.2, trim);
           #endif
@@ -150,6 +175,9 @@
             { vec3 sx = dFdx(vMv), sy = dFdy(vMv), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec2 dh = clamp(vec2(dFdx(hgt_), dFdy(hgt_)), -0.4, 0.4) * 0.016; normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }
           #endif`)
         .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = vC.rgb * vM.z * 3.2;
+          #ifdef DECO
+            totalEmissiveRadiance += pow(lamp_.rgb, vec3(2.2)) * 1.7;
+          #endif
           #ifdef GLEAM
             totalEmissiveRadiance += base * 0.42;
           #endif`)
@@ -231,7 +259,7 @@
     ghost(k, p) { DRAW.flames(k, p, true); },
   };
   LS.sticker = (id, p) => {
-    U.uDecoOn.value = id && DRAW[id] ? 1 : 0; const key = id + p.b; if (!U.uDecoOn.value || sheet.key === key) return; sheet.key = key;
+    if (LS.Styles.live(id)) return; if (sheet.t) U.uDeco.value = sheet.t; U.uDecoOn.value = id && DRAW[id] ? 1 : 0; const key = id + p.b; if (!U.uDecoOn.value || sheet.key === key) return; sheet.key = key;
     if (!sheet.c) { sheet.c = document.createElement('canvas'); sheet.c.width = sheet.c.height = 1024; sheet.t = LS.tex(sheet.c, { clamp: true, aniso: 4 }); U.uDeco.value = sheet.t; }
     const x = sheet.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, 1024, 1024); const boxed = (y, h, f) => { x.save(); x.beginPath(); x.rect(0, y, 1024, h); x.clip(); f(); x.restore(); };
     DRAW[id]({
@@ -272,16 +300,16 @@
 
   // The kitchen's models and pictures are only fetched when he goes there.
   let home_ = null; const add = (src) => new Promise((ok, no) => { const q = document.createElement('script'); q.src = src; q.onload = ok; q.onerror = () => no(new Error('no ' + src)); document.head.append(q); });
-  LS.loadHome = () => home_ || (home_ = Promise.all(['home_models.js', 'home_pics.js'].map(add)).then(() => LS.loadPics()).then(() => { LS.homeReady = true; }).catch((e) => { home_ = null; throw e; }));
+  LS.loadHome = () => home_ || (home_ = Promise.all(['home_models.js', 'home_pics.js', 'home2_models.js', 'garden_models.js', 'garden_pics.js'].map(add)).then(() => LS.loadPics()).then(() => { LS.homeReady = true; }).catch((e) => { home_ = null; throw e; }));
 
   const made = {};
   LS.dot = () => made.dot || (made.dot = LS.tex(canvas(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 63); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.72)'); g.addColorStop(0.7, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }), { clamp: true, data: true, aniso: 1 }));
   // One sheet, four across and two down: four puffs of dust, then two clods of earth, a spark and a soft glow.
-  LS.puffs = () => made.puffs || (made.puffs = LS.tex(canvas(512, 256, (x) => {
+  LS.puffs = () => made.puffs || (made.puffs = LS.tex(canvas(512, 512, (x) => {
     const R = Sim.rng(5), blob = (cx, cy, r, a) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.5, `rgba(255,255,255,${a * 0.55})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); };
     for (let k = 0; k < 4; k++) for (let i = 0; i < 34; i++) { const a = R() * 6.28, d = Math.pow(R(), 0.7) * 34, r = 12 + R() * 15 * (1 - d / 60); blob(k * 128 + 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0.10 + R() * 0.24); }
     for (let k = 0; k < 2; k++) { x.fillStyle = '#fff'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.28 + R() * 0.5, r = 22 + R() * 34; x.lineTo(k * 128 + 64 + Math.cos(a) * r, 192 + Math.sin(a) * r); } x.fill(); }
-    blob(320, 192, 62, 1); blob(320, 192, 26, 1); blob(448, 192, 62, 0.9);
+    blob(320, 192, 62, 1); blob(320, 192, 26, 1); blob(448, 192, 62, 0.9); LS.Styles.sprites(x);
   }), { clamp: true, data: true, aniso: 1 }));
 
   /* ---------- reflections: little painted skies for the metal to mirror ---------- */

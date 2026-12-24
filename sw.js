@@ -1,8 +1,8 @@
 /* Keeps a copy of the game on the phone so it works with no signal.
    stamp.py changes the number whenever any file changes, or phones would keep the old copy. With a new number the phone fetches everything
    fresh the next time the game is open with signal, and the game changes over by itself at the next quiet moment (start.js and main.js). */
-const V = 'long-shot-5d36817a73';
-const FILES = ['./', 'index.html', 'fonts.css', 'style.css', 'advert.jpg', 'app.webmanifest', 'car.js', 'chest.js', 'code.js', 'dad.js', 'driver.js', 'fx.js', 'garage_models.js', 'home_models.js', 'home_pics.js', 'icon-192.png', 'icon-512.png', 'kitchen.js', 'look.js', 'looks.js', 'main.js', 'models.js', 'panels.js', 'roller_model.js', 'sfx.js', 'sim.js', 'sound.js', 'start.js', 'textures.js', 'three.js', 'ui.js', 'voice.js', 'world.js'];
+const V = 'long-shot-f3cbf28a87';
+const FILES = ['./', 'index.html', 'fonts.css', 'style.css', 'advert.jpg', 'app.webmanifest', 'car.js', 'chest.js', 'code.js', 'dad.js', 'driver.js', 'fx.js', 'garage2_models.js', 'garage_models.js', 'garden_models.js', 'garden_pics.js', 'home2_models.js', 'home_models.js', 'home_pics.js', 'icon-192.png', 'icon-512.png', 'kitchen.js', 'look.js', 'looks.js', 'main.js', 'models.js', 'panels.js', 'roam.js', 'roller_model.js', 'sfx.js', 'sim.js', 'sound.js', 'start.js', 'styles.js', 'textures.js', 'three.js', 'trip.js', 'ui.js', 'voice.js', 'world.js'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   let first = false; for (const k of await caches.keys()) if (k.startsWith('long-shot-') && k !== V) { if (!(await (await caches.open(k)).match('start.js'))) first = true; await caches.delete(k); }

@@ -13,6 +13,7 @@
     gear: '<svg viewBox="0 0 24 24"><path fill="#EFE4CB" d="M10 1h4l.7 3 1.900.8 2.600-1.600 2.800 2.800-1.600 2.600.8 1.900 3 .700v4l-3 .7-.8 1.900 1.600 2.600-2.800 2.800-2.600-1.600-1.900.8-.7 3h-4l-.700-3-1.900-.8-2.600 1.600L2 20.400l1.600-2.600-.8-1.900-3-.700v-4l3-.7.800-1.900L2 6l2.800-2.800 2.600 1.600 1.900-.8z" transform="translate(.6 .2) scale(.95)"/><circle cx="12" cy="12.200" r="4" fill="#2C2925"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="#EFE4CB" stroke-width="4" stroke-linecap="round"/></svg>',
     lock: '<svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0110 0v3" fill="none" stroke="#EFE4CB" stroke-width="3"/><rect x="4" y="10" width="16" height="12" rx="2" fill="#EFE4CB"/></svg>',
+    tick: '<svg viewBox="0 0 24 24"><path d="M4 13l5.500 5.500L20 6" fill="none" stroke="#17130D" stroke-width="4.600" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     target: '<svg viewBox="0 0 24 24"><path d="M5 23V2" stroke="#EFE4CB" stroke-width="3" stroke-linecap="round"/><path d="M6.500 3h14l-4 4.500 4 4.500h-14z" fill="#D8482A"/></svg>',
     hand: '<svg viewBox="0 0 58 66"><path d="M20 34V11a6 6 0 0112 0v17l14 4c4 1 6 4 5 8l-3 14c-1 5-4 8-9 8H27c-4 0-6-1-9-5L6 42c-3-5 3-9 7-6z" fill="#EFE4CB" stroke="#15120E" stroke-width="4.500" stroke-linejoin="round"/></svg>',
   };
@@ -23,6 +24,8 @@
   I.road = '<svg viewBox="0 0 32 32"><path d="M12 3h8l9 26H3z" fill="#6D4E31" stroke="#15120E" stroke-width="2" stroke-linejoin="round"/><path d="M16 5v4M16 13v5M16 22v6" stroke="#EFE4CB" stroke-width="2.600"/></svg>';
   I.present = '<svg viewBox="0 0 32 32"><path d="M4 13h24v16H4z" fill="#A92A1A" stroke="#15120E" stroke-width="2"/><path d="M2.500 8h27v6h-27z" fill="#C93A25" stroke="#15120E" stroke-width="2"/><path d="M13.500 8h5v21h-5z" fill="#F2B01E"/><path d="M16 8C12 1 5 2 7 6c1 2 6 2 9 2zM16 8c4-7 11-6 9-2-1 2-6 2-9 2z" fill="#F2B01E" stroke="#15120E" stroke-width="1.600" stroke-linejoin="round"/></svg>';
   I.spanner = '<svg viewBox="0 0 32 32"><path d="M27 8.500l-4.500 4.500-3.500-3.500L23.500 5a7 7 0 00-9 9L5 23.500a2.800 2.800 0 004 4L18.500 18a7 7 0 008.500-9.500z" fill="#C2B69B" stroke="#15120E" stroke-width="1.800" stroke-linejoin="round"/></svg>';
+  I.back = '<svg viewBox="0 0 24 24"><path d="M14.500 4L6.500 12l8 8" fill="none" stroke="#EFE4CB" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  I.eye = '<svg viewBox="0 0 28 28"><path d="M2 14C6 7.500 10 5.500 14 5.500S22 7.500 26 14c-4 6.500-8 8.500-12 8.500S6 20.500 2 14z" fill="#EFE4CB" stroke="#15120E" stroke-width="1.600" stroke-linejoin="round"/><circle cx="14" cy="14" r="5.600" fill="#A5501F"/><circle cx="14" cy="14" r="2.600" fill="#15120E"/></svg>';
   I.none = '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.500" fill="none" stroke="#C2B69B" stroke-width="3.400"/><path d="M9 23L23 9" stroke="#C2B69B" stroke-width="3.400"/></svg>';
   I.wind = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 9h10.5a3 3 0 1 0-3-3M3 13.5h15a3 3 0 1 1-3 3M3 18h6.5"/></svg>';
   LS.icons = I;
@@ -42,7 +45,7 @@
     const say = $('#say'), hint = $('#hint'), dial = $('#dial'), needle = $('.needle'), run_ = $('#dial .run'), grid = $('#grid'), goal = $('#goal'), sheet = $('#sheet'), body = $('#body'), foot = $('#foot'), tabs = $('#tabs'), panels = LS.Panels(act);
     let dpr = 1, W = 0, shown = {}, open = null, swing = null, pays = 0, bonus = 0, top = 0;
     const plate = steel(3, '#322E29', 1), dark = steel(8, '#211E1A', 0.8), tapeTex = steel(5, '#C8921C', 1.3); document.documentElement.style.setProperty('--plate', `url(${plate.toDataURL('image/jpeg', 0.8)})`); document.documentElement.style.setProperty('--dark', `url(${dark.toDataURL('image/jpeg', 0.8)})`);
-    $('#gear').innerHTML = I.gear; $('#shut').innerHTML = I.x; $('#purse .ico').innerHTML = I.coin; $('#charge .ico').innerHTML = I.fuel; $('#rocket .ico').innerHTML = I.rocket; $('#garage .ico').innerHTML = I.spray; $('.to', goal).innerHTML = I.map + 'Map'; $('#hint .hand').innerHTML = I.hand;
+    $('#gear').innerHTML = I.gear; $('#back').innerHTML = I.back; $('#look .ico').innerHTML = I.eye; $('#play').addEventListener('click', act.play); $('#back').addEventListener('click', act.back); $('#look').addEventListener('click', act.lookRound); { const [a, b] = document.querySelectorAll('#found button'); a.addEventListener('click', () => act.putAway(true)); b.addEventListener('click', () => act.putAway(false)); } $('#shut').innerHTML = I.x; $('#purse .ico').innerHTML = I.coin; $('#charge .ico').innerHTML = I.fuel; $('#rocket .ico').innerHTML = I.rocket; $('#garage .ico').innerHTML = I.spray; $('.to', goal).innerHTML = I.map + 'Map'; $('#hint .hand').innerHTML = I.hand;
     $('.ticks').innerHTML = Array.from({ length: 11 }, (_, i) => { const a = Math.PI - (i / 10) * Math.PI, c = Math.cos(a), s = Math.sin(a), r = i % 5 ? 84 : 80; return `<line x1="${110 + c * r}" y1="${116 - s * r}" x2="${110 + c * 100}" y2="${116 - s * 100}"/>`; }).join('');
 
     /* ----- the speedo: 240 degrees of it, and the scale grows with the car ----- */
@@ -68,8 +71,8 @@
         const c = $('.cost', b), s = tiny(price); c.innerHTML = why ? why.replace('Needs ', '') : max ? 'Full' : I.coin + s; c.classList.toggle('long', !max && !why && s.length > 4); pic(b, `${id}:${Math.min(n, t + 1)}:${save.paint}`);
         b.setAttribute('aria-label', why ? `${UPS[id].name}. ${why} first` : `${UPS[id].name}, level ${lv}. ${UPS[id].does}. ${max ? 'Full' : num(price) + ' coins'}. ${t < n ? 'Next part: ' + UPS[id].parts[t] : ''}`);
       }
-      const M = Sim.pickMap(save.map, save.map.k === 'level' && save.map.n === save.lvl ? save.tries : 0), road = M.id === 'road', n = M.id === 'level' ? M.n : ''; goal.className = M.id; $('.no', goal).innerHTML = n || (road ? I.road : I.present);
-      $('strong', goal).textContent = M.name; const best = M.id === 'level' && M.n === save.lvl ? save.near : 0;
+      const M = Sim.pickMap(save.map, save.map.k === 'level' && save.map.n === save.lvl ? save.tries : 0), road = M.id === 'road', n = M.id === 'level' ? M.n : ''; goal.className = M.id; app.dataset.map = M.id; $('.no', goal).innerHTML = n || (road ? I.road : I.present);
+      $('strong', goal).textContent = M.name; const best = M.id === 'level' && M.n === save.lvl ? save.near : M.id === 'kitchen' ? save.kit | 0 : 0;
       $('small', goal).innerHTML = road ? (save.goal ? `<span>${Sim.goalText(save.goal)}</span>${I.coin}${num(save.goal.pay)}` : '') : `<span>${best > 5 && !M.wind ? num(best) + ' of ' : ''}${num(M.end)} m</span>${M.wind ? `<em>${I.wind}Tailwind</em>` : ''}${n && n < save.lvl ? panels.starRow(save.star[n - 1] | 0) : ''}`;
       goal.setAttribute('aria-label', `${n ? 'Level ' + n + ', ' : ''}${M.name}. Open the map`); const wait = save.box.reduce((a, b) => a + b, 0), g = $('#garage em'); g.textContent = wait || (save.seen.garage ? '' : 'New'); g.hidden = !g.textContent;
     }
@@ -108,7 +111,7 @@
     $('#gear').addEventListener('click', () => openSheet('settings')); goal.addEventListener('click', () => openSheet('map')); $('#garage').addEventListener('click', () => openSheet('garage')); $('#shut').addEventListener('click', closeSheet); $('#veil').addEventListener('click', closeSheet);
 
     /* ----- the tape across the top ----- */
-    const PX = 2.1; let marks = [], end = 0, reach = 0;
+    const PX = 2.1; let marks = [], end = 0, reach = 0, door = 0;
     function drawTape(d) {
       const H = 36, x = tx, off = -(d * PX) % 300; x.setTransform(dpr, 0, 0, dpr, 0, 0); for (let a = off - 300; a < W; a += 300) x.drawImage(tapeTex, a, 0, 300, 300); x.fillStyle = 'rgba(255,235,180,.18)'; x.fillRect(0, 0, W, 4); x.fillStyle = 'rgba(30,14,0,.45)'; x.fillRect(0, H - 4, W, 4);
       const mid = W / 2, a = Math.max(0, Math.floor((d - mid / PX) / 5) * 5), b = d + mid / PX + 5; x.fillStyle = '#17130D'; x.font = '15px Stencil'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -119,7 +122,8 @@
     const X0 = 124;
     function drawBar(d) {
       const H = 36, x = tx, a = X0, b = W - 30, P = (m) => a + (b - a) * clamp(m / end, 0, 1), c = (LS.PAINTS[act.save().paint] || LS.PAINTS[0]).a; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); for (let q = 0; q < W; q += 300) x.drawImage(dark, q, 0, 300, 300); x.fillStyle = 'rgba(255,238,205,.14)'; x.fillRect(0, 0, W, 1); x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, H - 3, W, 3);
-      const strip = (from, to, f) => { x.fillStyle = f; x.beginPath(); x.roundRect(from, 13, Math.max(0, to - from), 13, 5); x.fill(); }; strip(a - 9, b + 9, '#0C0A08'); strip(a - 7, b + 7, '#5B4027'); x.save(); x.beginPath(); x.roundRect(a - 7, 13, Math.max(0, P(d) - a + 7), 13, 5); x.clip(); x.fillStyle = '#E09A18'; x.fillRect(a - 7, 13, b - a + 14, 13); x.fillStyle = 'rgba(60,34,4,.35)'; for (let q = a - 24; q < b + 20; q += 14) { x.beginPath(); x.moveTo(q, 26); x.lineTo(q + 13, 13); x.lineTo(q + 20, 13); x.lineTo(q + 7, 26); x.fill(); } x.restore(); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(a - 5, 14, b - a + 10, 2);
+      const strip = (from, to, f) => { x.fillStyle = f; x.beginPath(); x.roundRect(from, 13, Math.max(0, to - from), 13, 5); x.fill(); }; strip(a - 9, b + 9, '#0C0A08'); strip(a - 7, b + 7, '#5B4027'); if (door) { x.save(); x.beginPath(); x.roundRect(a - 7, 13, b - a + 14, 13, 5); x.clip(); x.fillStyle = '#4F6E2B'; x.fillRect(P(door), 13, b + 8 - P(door), 13); x.restore(); } x.save(); x.beginPath(); x.roundRect(a - 7, 13, Math.max(0, P(d) - a + 7), 13, 5); x.clip(); x.fillStyle = '#E09A18'; x.fillRect(a - 7, 13, b - a + 14, 13); x.fillStyle = 'rgba(60,34,4,.35)'; for (let q = a - 24; q < b + 20; q += 14) { x.beginPath(); x.moveTo(q, 26); x.lineTo(q + 13, 13); x.lineTo(q + 20, 13); x.lineTo(q + 7, 26); x.fill(); } x.restore(); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(a - 5, 14, b - a + 10, 2);
+      if (door) { const p = P(door); x.fillStyle = '#0C0A08'; x.fillRect(p - 5, 5, 11, 22); x.fillStyle = '#EFE4CB'; x.fillRect(p - 3.5, 6.5, 8, 19); x.fillStyle = '#7F9AA6'; x.fillRect(p - 2, 8.5, 5, 7); x.fillStyle = '#A5501F'; x.fillRect(p + 1.5, 17.5, 2, 2); }      // the back door: everything after it is garden
       if (reach > 5 && reach < end) { const p = P(reach); x.fillStyle = '#EFE4CB'; x.fillRect(p - 1, 5, 2.5, 21); x.beginPath(); x.moveTo(p + 1, 5); x.lineTo(p + 13, 9); x.lineTo(p + 1, 13); x.fill(); }
       const f = b + 7; x.fillStyle = '#EFE4CB'; x.fillRect(f - 1, 3, 3, 27); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) % 2 ? '#15120E' : '#EFE4CB'; x.fillRect(f + 2 + i * 4.5, 3 + j * 4.5, 4.6, 4.6); }
       const p = P(d); x.fillStyle = '#0C0A08'; x.beginPath(); x.roundRect(p - 16, 9, 32, 14, 4); x.fill(); x.beginPath(); x.roundRect(p - 7, 2, 13, 12, 5); x.fill(); x.fillStyle = c; x.beginPath(); x.roundRect(p - 14, 12, 28, 9, 3); x.fill(); x.fillStyle = '#E3B48C'; x.beginPath(); x.arc(p - 0.5, 8, 4.4, 0, 7); x.fill(); x.fillStyle = '#A9A39A'; x.beginPath(); x.arc(p - 0.5, 7.4, 4.5, 3.3, 6.2); x.fill(); for (const q of [-9, 9]) { x.fillStyle = '#0C0A08'; x.beginPath(); x.arc(p + q, 23, 6, 0, 7); x.fill(); x.fillStyle = '#B9AFA0'; x.beginPath(); x.arc(p + q, 23, 2.4, 0, 7); x.fill(); }
@@ -129,8 +133,8 @@
     return {
       app, home, openSheet, closeSheet, refresh(top) { if (open) fill(top); }, get open() { return open; }, get tab() { return panels.tab; }, set tab(t) { panels.tab = t; }, tiles,
       size(w, h, r) { W = w; dpr = Math.min(2, r); tape.width = Math.round(w * dpr); tape.height = Math.round(36 * dpr); const a = w / h, sh = a > 1.12 ? 'wide' : a > 0.62 ? 'square' : 'tall'; app.dataset.shape = sh; shown.tape = null; return sh; },
-      mode(m) { app.dataset.mode = m; if (m !== 'home') hint.className = ''; },
-      way(track, o) { end = track.goal; reach = end ? o.last : 0; app.dataset.way = end ? 'level' : 'road'; marks = []; shown.tape = null; if (end) return; if (o.last > 5) marks.push([o.last, 'last']); if (o.best > 5) marks.push([o.best, 'best']); for (const r of track.rooms) if (r.start) marks.push([r.start, 'room']); },
+      mode(m) { app.dataset.mode = m; if (m !== 'home') hint.className = ''; if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); },
+      way(track, o) { end = track.goal; door = track.map.id === 'kitchen' ? Sim.HOME.door : 0; reach = end ? o.last : 0; app.dataset.way = end ? 'level' : 'road'; marks = []; shown.tape = null; if (end) return; if (o.last > 5) marks.push([o.last, 'last']); if (o.best > 5) marks.push([o.best, 'best']); for (const r of track.rooms) if (r.start) marks.push([r.start, 'room']); },
       hud(run, coins, o) {
         const d = Math.max(0, run.s), m = Math.round(o.mph); if (end) set('tape', Math.round((d / end) * W * 2), () => drawBar(d)); else set('tape', Math.round(d * PX * 2), () => drawTape(d)); set('dist', Math.floor(end ? Math.min(d, end) : d), (v) => { distB.textContent = num(v); }); set('coins', short(coins), (v) => { purseB.textContent = v; });
         set('mph', m, (v) => { speedB.textContent = v; speedB.className = v > 99 ? 'three' : ''; }); if (o.mph > top * 1.02) face(top < 120 ? 120 : top < 160 ? 160 : top + 80); hand.style.transform = `rotate(${(-120 + clamp(o.mph / top, 0, 1.04) * SWEEP).toFixed(1)}deg)`;
@@ -142,7 +146,15 @@
       say(t, cls) { const p = document.createElement('p'); p.textContent = t; if (cls) p.className = cls; say.replaceChildren(p); clearTimeout(say.t); say.t = setTimeout(() => p.remove(), cls === 'small' ? 1150 : 1700); },
       hint(kind, text) { hint.className = kind ? 'on ' + kind : ''; if (text) $('p', hint).textContent = text; },
       dial(at, green, text) { needle.style.transform = `rotate(${-90 + at * 180}deg)`; run_.style.strokeDasharray = `${Math.max(0.1, at * 100)} 100`; dial.classList.toggle('green', green); const p = $('p', dial); if (p.textContent !== text) p.textContent = text; },
-      reveal(a, b) { const r = $('#reveal'); r.className = ''; if (!b) return; $('small', r).textContent = a; $('strong', r).textContent = b; void r.offsetWidth; r.className = 'on'; },
+      found(on) { app.classList.toggle('found', !!on); },
+      reveal(a, b, up) { const r = $('#reveal'); r.className = ''; app.classList.toggle('picking', !!(b && up)); if (!b) return; $('small', r).textContent = a; $('strong', r).textContent = b; void r.offsetWidth; r.className = 'on'; },
+      // The board along the top while he drives between levels: the three in this place, then the next place. n: the last one done. over: he has crossed into the next place
+      route(n, over) {
+        const r = $('#route'); if (!n) { r.className = ''; return; } const one = over ? n + 1 : n, a = one - ((one - 1) % Sim.TRIO), left = a + Sim.TRIO - 1 - n, to = ROOMS[Sim.placeOf(a + Sim.TRIO)].name; r.classList.add('on');
+        $('.trio', r).innerHTML = Array.from({ length: Sim.TRIO }, (_, i) => `<b class="${a + i <= n ? 'done' : a + i === n + 1 ? 'now' : ''}">${a + i <= n ? I.tick : a + i}</b><i class="${a + i <= n ? 'done' : ''}"></i>`).join('') + `<strong class="${left ? '' : 'now'}">${to}</strong>`;
+        $('p', r).innerHTML = left ? `<b>${left}</b> ${left > 1 ? 'levels' : 'level'} to ${to[0].toLowerCase() + to.slice(1)}` : 'On to ' + to[0].toLowerCase() + to.slice(1);
+      },
+      routeEnd(n) { const r = $('#route'), M = Sim.level(n); $('.next small', r).textContent = 'Level ' + n; $('.next strong', r).textContent = M.name; $('.next span', r).textContent = num(M.end) + ' m'; r.classList.add('there'); },
       wipe(mid) { const w = $('#wipe'); w.className = ''; void w.offsetWidth; w.className = 'go'; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; setTimeout(mid, calm ? 230 : 420); setTimeout(() => { w.className = ''; }, 900); },
       load(k) { $('#load i').style.transform = `scaleX(${0.7 + 0.3 * k})`; }, told: () => $('#moment').classList.contains('on'),
 

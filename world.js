@@ -1,7 +1,7 @@
 /* Long Shot 2: the place he drives through. The dirt, the scrap beside it, and everything lying in the road. */
 (function () {
   'use strict';
-  const T = window.THREE, LS = window.LS, Sim = window.Sim, { ROOMS, FLAT, RIM, HOUSE, HOME, clamp, lerp, ease, rng, rise } = Sim;
+  const T = window.THREE, LS = window.LS, Sim = window.Sim, { ROOMS, FLAT, RIM, HOUSE, GARDEN, BEDS, HOME, clamp, lerp, ease, rng, rise } = Sim;
   const CH = 25, VIEW = 280, BACK = 44, ACROSS = 2.42;           // length of one piece of land, how far ahead and behind is drawn, height of the banks
 
   /* One entry per place, in driving order. */
@@ -15,7 +15,9 @@
     { fog: '#0E1017', haze: '#262B3A', top: '#020308', mid: '#07090F', cloud: 0, star: 1, sun: '#FFFFFF', sunI: 5.2, sky: '#3C4660', gnd: '#3A3C46', amb: 0.75, env: 'moon', envI: 0.5, rim: '#9DB8FF',
       dust: '#8B8D97', mud: '#585A64', tint: [0.94, 0.97, 1.06], sat: 0.05, grass: 0, wet: 0, fogK: 0.0030, line: 'moon' },
     { fog: '#D9BE97', haze: '#FFE3B4', top: '#6A859F', mid: '#D3AC84', cloud: 0.75, sun: '#FFC98E', sunI: 5.4, sky: '#CFC8C0', gnd: '#8E7A62', amb: 1.45, env: 'home', envI: 0.62, rim: '#FFDDB0',
-      dust: '#C9B99E', mud: '#5A3418', tint: [1, 1, 1], sat: 1, grass: 0, wet: 0, fogK: 0.0013, line: 'yard' },
+      dust: '#C9B99E', mud: '#5A3418', tint: [1, 1, 1], sat: 1, grass: 0, wet: 0, fogK: 0.0013, line: 'garden' },
+    { fog: '#B9C4C8', haze: '#FFE6C8', top: '#7593B2', mid: '#BFCBD2', cloud: 0.6, sun: '#FFE0B4', sunI: 4.5, sky: '#C6D6E8', gnd: '#6F7468', amb: 1.4, env: 'beach', envI: 0.6, rim: '#E8F0FF',
+      dust: '#C6D0D6', mud: '#3A2F25', tint: [1, 1, 1], sat: 1, grass: 0, wet: 0, fogK: 0.0046, line: 'garden', pale: 0.62 },
   ];
   LS.LOOK = LOOK;
   // The same four places in other weather, so no two levels in a row look alike. The long road always has its own.
@@ -29,7 +31,7 @@
     blue: { fog: '#0C1626', haze: '#2C5A8E', top: '#02060E', mid: '#081426', sun: '#CFE4FF', sunI: 4.8, sky: '#3E6090', gnd: '#30405C', amb: 1.0, rim: '#8EC2FF', tint: [0.80, 0.95, 1.22], fogK: 0.0034 },
   };
   const FORECAST = [[null, 'storm', 'ember'], [null, 'noon', 'ember'], [null, 'storm', 'night'], [null, 'blue', 'red']], LATER = [['mist', 'night', null], ['mist', 'night', null], ['noon', 'ember', 'mist'], ['red', 'blue', null]];
-  function lookFor(map) { if (map.id !== 'level') return LOOK; const r = map.rooms[0].room, first = Sim.LEVELS[map.n - 1], w = first ? FORECAST[r][(map.n - 1) % 3] : LATER[r][Math.floor((map.n - 13) / 4) % 3], L = LOOK.slice(); if (w) L[r] = Object.assign({}, LOOK[r], WEATHER[w]); return L; }
+  function lookFor(map) { if (map.id !== 'level') return LOOK; const r = map.rooms[0].room, first = Sim.LEVELS[map.n - 1], w = first ? FORECAST[r][(map.n - 1) % 3] : LATER[r][(map.n - 13) % 3], L = LOOK.slice(); if (w) L[r] = Object.assign({}, LOOK[r], WEATHER[w]); return L; }
   { const now = new Date(); LS.xmas = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6); }
 
   /* ---------- a stack of identical things drawn in one go ---------- */
@@ -47,7 +49,7 @@
   LS.Pool = Pool;
 
   const M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), E = new T.Euler();
-  const place = (x, y, z, rx, ry, rz, sx, sy, sz) => M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz));
+  const lay = (x, y, z, rx, ry, rz, sx, sy, sz) => M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz)), place = (x, y, z, rx, ry, rz, sx, sy, sz) => LS.fold(lay(x, y, z, rx, ry, rz, sx, sy, sz), -z);      // place: swung round with the room, for things that are set down afresh every picture
 
   /* ---------- lumps and bumps ---------- */
   const TAB = (() => { const R = rng(77), a = new Float32Array(4096); for (let i = 0; i < 4096; i++) a[i] = R(); return a; })();
@@ -94,7 +96,7 @@
     if (lines[kind]) return lines[kind];
     const c = LS.canvas(4096, 256, (x, W2, H) => {
       x.scale(2, 1); const W = W2 / 2;
-      const R = rng({ yard: 4, quarry: 9, beach: 14, moon: 21 }[kind]), bas = H * 0.72; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'lighter';
+      const R = rng({ yard: 4, quarry: 9, beach: 14, moon: 21, garden: 33 }[kind]), bas = H * 0.72; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'lighter';
       const wavy = (col, base, amp, f, step) => { x.fillStyle = col; const ph = [R() * 9, R() * 9, R() * 9]; x.beginPath(); x.moveTo(0, H); for (let i = 0; i <= W; i += step) { const u = (i / W) * 6.2832; let y = Math.sin(u * f + ph[0]) * 0.5 + Math.sin(u * f * 2 + ph[1]) * 0.3 + Math.sin(u * f * 5 + ph[2]) * 0.2; if (step > 8) y = Math.round(y * 3) / 3 + (R() - 0.5) * 0.25; x.lineTo(i, base - amp * (0.5 + 0.5 * y)); } x.lineTo(W, H); x.fill(); };
       const G = '#0f0', line = (a, b, d, e, w) => { x.strokeStyle = G; x.lineWidth = w; x.beginPath(); x.moveTo(a, b); x.lineTo(d, e); x.stroke(); }, box = (a, b, w, h) => { x.fillStyle = G; x.fillRect(a, b - h, w, h + 90); };
       const pylon = (a, h) => { for (const s of [-1, 1]) { line(a + s * h * 0.11, bas + 6, a + s * 2, bas - h, 2.2); } for (let i = 0; i < 6; i++) { const u = i / 6, v = (i + 1) / 6, p = (q) => h * 0.11 * (1 - q) + 2; line(a - p(u), bas - h * u, a + p(v), bas - h * v, 1); line(a + p(u), bas - h * u, a - p(v), bas - h * v, 1); } for (const y of [0.72, 0.86, 1]) line(a - h * 0.17, bas - h * y, a + h * 0.17, bas - h * y, 2); };
@@ -114,6 +116,11 @@
         for (let i = 0; i < 64; i++) { const a = R() * W, k = R(); if (k < 0.5) torn(a, 9 + R() * 26, 9 + R() * R() * 40); else if (k < 0.72) saw(a, 3 + ((R() * 4) | 0), 7 + R() * 4, 8 + R() * 7); else heap(a, 14 + R() * 26, 8 + R() * 18); }
         for (const [a, w, h] of [[720, 15, 30], [1196, 17, 34], [1905, 14, 28]]) gas(a, w, h); for (const [a, h] of [[884, 30], [1262, 24], [330, 26], [1560, 32]]) tank(a, h);
         for (let i = 0; i < 9; i++) pylon(60 + i * 226 + R() * 60, 66 + R() * 14); for (const [a, h, s] of [[560, 96, 1], [930, 74, -1], [1166, 66, 1], [1480, 104, 1], [1890, 80, -1]]) crane(a, h, s);
+      } else if (kind === 'garden') {
+        // the backs of other people's houses, with bare trees and washing-line posts in front
+        const roof = (a, w, h, col, seed) => { const q = rng(seed), y = bas + 4 - h, e = h * 0.40; x.fillStyle = col; x.fillRect(a, y, w, H); x.beginPath(); x.moveTo(a - 2, y + 1); x.lineTo(a + w * 0.16, y - e); x.lineTo(a + w * 0.84, y - e); x.lineTo(a + w + 2, y + 1); x.fill(); for (const u of [0.2, 0.74]) if (q() < 0.8) { const c = a + w * u; x.fillRect(c, y - e - 11, w * 0.10, 15); for (let i = 0; i < 2; i++) x.fillRect(c + i * w * 0.055, y - e - 15, w * 0.035, 5); } if (q() < 0.6) { const c = a + w * (0.3 + q() * 0.4); x.fillRect(c, y - e - 16, 0.8, 17); x.fillRect(c - 5, y - e - 15, 11, 0.9); x.fillRect(c - 3.5, y - e - 12, 8, 0.9); } };
+        const bare = (a, h, col) => { const go = (px, py, an, l, w) => { if (l < 4) return; const ex = px + Math.sin(an) * l * 0.5, ey = py - Math.cos(an) * l; x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke(); for (let i = 0; i < 3; i++) go(ex, ey, an + (R() - 0.5) * 1.5, l * (0.58 + R() * 0.2), Math.max(0.5, w * 0.62)); }; go(a, bas + 10, (R() - 0.5) * 0.2, h * 0.34, 2.6); };
+        wavy('#a00', bas - 4, 20, 3, 4); for (let i = 0; i < 40; i++) roof(i * 52 + R() * 8, 40 + R() * 12, 34 + R() * 10, '#a00', 60 + i); for (let i = 0; i < 26; i++) roof(i * 80 + R() * 22, 52 + R() * 16, 46 + R() * 16, G, 7 + i); for (let i = 0; i < 46; i++) bare(R() * W, 60 + R() * 56, R() < 0.35 ? '#a00' : G); wavy(G, bas + 14, 10, 6, 3);
       } else if (kind === 'quarry') {
         wavy('#a00', bas - 30, 62, 2, 26); wavy(G, bas + 6, 44, 3, 18); for (const a of [330, 1160, 1750]) { line(a, bas, a + 130, bas - 86, 7); for (let i = 1; i < 5; i++) line(a + i * 27, bas + 8, a + i * 27, bas - i * 17, 3); box(a + 122, bas - 76, 22, 24 - 90); x.fillStyle = G; x.beginPath(); x.moveTo(a + 90, bas + 8); x.lineTo(a + 146, bas - 44); x.lineTo(a + 208, bas + 8); x.fill(); }
       } else if (kind === 'beach') {
@@ -135,11 +142,11 @@
     sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5; scene.add(sun, sun.target, hemi); let looks = LOOK, rooms = Sim.ROAD.rooms, indoors = false; scene.fog = new T.Fog('#fff', 70, VIEW - 8);
 
     /* ----- sky ----- */
-    const skyU = { uTop: { value: LS.raw('#fff') }, uMid: { value: LS.raw('#fff') }, uFogC: { value: LS.raw('#fff') }, uHaze: U.uHaze, uCloud: { value: 0 }, uStar: { value: 0 }, uTime: U.uTime, uSun: { value: dir }, uTurn: { value: 0 }, uLA: { value: skyline('yard') }, uLB: { value: skyline('yard') }, uLK: { value: 0 }, uNoise: U.uNoise };
+    const skyU = { uTop: { value: LS.raw('#fff') }, uMid: { value: LS.raw('#fff') }, uFogC: { value: LS.raw('#fff') }, uHaze: U.uHaze, uCloud: { value: 0 }, uStar: { value: 0 }, uTime: U.uTime, uSun: { value: dir }, uTurn: { value: 0 }, uPale: { value: 0 }, uLA: { value: skyline('yard') }, uLB: { value: skyline('yard') }, uLK: { value: 0 }, uNoise: U.uNoise };
     const sky = new T.Mesh(new T.SphereGeometry(600, 32, 24), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: skyU,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uFogC, uHaze, uSun; uniform float uCloud, uStar, uTime, uTurn, uLK; uniform sampler2D uLA, uLB, uNoise;
+      fragmentShader: `varying vec3 vD; uniform vec3 uTop, uMid, uFogC, uHaze, uSun; uniform float uCloud, uStar, uTime, uTurn, uLK, uPale; uniform sampler2D uLA, uLB, uNoise;
         float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float n2(vec2 p){ return textureLod(uNoise, p * 0.045, 0.0).r; }
         void main(){
@@ -161,7 +168,7 @@
             c += vec3(0.3, 0.55, 1.0) * smoothstep(0.25, 0.165, a) * step(0.1665, a) * 0.35 * uStar;
           }
           vec2 lu = vec2(atan(d.x, -d.z) / 6.2832 + 0.5 + uTurn, 1.0 - (0.18 - h) / 0.26); vec4 L = mix(texture2D(uLA, lu), texture2D(uLB, lu), uLK); float on = step(-0.08, h);
-          vec3 far_ = mix(hor, uTop * 0.55, 0.30), near_ = mix(hor, uTop * 0.28, 0.50);
+          vec3 far_ = mix(hor, uTop * 0.55, 0.30 * (1.0 - uPale)), near_ = mix(hor, uTop * 0.28, 0.50 * (1.0 - uPale));
           c = mix(c, far_, smoothstep(0.2, 0.55, L.r) * on); c = mix(c, near_, smoothstep(0.3, 0.7, L.g) * on * smoothstep(-0.08, -0.02, h) * (0.42 + 0.58 * smoothstep(-0.01, 0.055, h))); c = mix(c, hor, smoothstep(-0.015, -0.085, h));
           c += vec3(1.0, 0.86, 0.62) * (pow(su, 220.0) * 0.9 + pow(su, 22.0) * 0.20) * (1.0 - uStar * 0.6);
           gl_FragColor = vec4(c, 1.0);
@@ -177,7 +184,7 @@
     const calmed = (s) => (track.height(s - 40) + track.height(s - 20) + track.height(s) + track.height(s + 20) + track.height(s + 40)) / 5;
     function row(s) { return { s, h: track.height(s), c: calmed(s), w: [0, 1, 2, 3].map((r) => share(s, r)) }; }
     function landAt(q, x) {
-      if (indoors) return house ? house.land(q.s, x) : q.h; const a = Math.abs(x), g = q.h + track.across(q.s, a > RIM ? Math.sign(x) * RIM : x); if (a <= RIM) return g;
+      if (indoors) return q.s >= DOOR ? lawnAt(q, x) : house ? house.land(q.s, x) : q.h; const a = Math.abs(x), g = q.h + track.across(q.s, a > RIM ? Math.sign(x) * RIM : x); if (a <= RIM) return g;
       const s = q.s, sd = x > 0 ? 40 : 0, near = ease(RIM, RIM + 3.5, a), k = ease(RIM, 34, a), lumps = (n2(s * 0.055, x * 0.07 + sd) - 0.5) * 3.4 * ease(RIM, 20, a) + (n2(s * 0.23, x * 0.25) - 0.5) * 0.9 * near;
       const base = lerp(g, q.c + ACROSS, k); let y = 0;
       if (q.w[0]) y += q.w[0] * (base - 0.8 * near + lumps);
@@ -187,6 +194,47 @@
       return y;
     }
     const land = (s, x) => landAt(row(s), x);
+
+    /* ----- the garden, on the kitchen map: slabs, then lawn, a frozen pond, a dug bed and lawn again. All of it is worked out from how far he is past the doors ----- */
+    const DOOR = HOME.door, FIRST = DOOR / CH, FENCE = 44, plot = new T.Group(), GOTO = (() => { const W = Sim.walk(DOOR, [0, 0, 0, 0]); return new T.Matrix4().makeRotationY(Math.PI).setPosition(W[0], 0, W[1] - DOOR); })(); plot.matrixAutoUpdate = false; scene.add(plot);      // plot: everything out there, put where the room has turned to
+    function lawnAt(q, x) {
+      const a = Math.abs(x), g = q.h + track.across(q.s, a > RIM ? Math.sign(x) * RIM : x); if (a <= RIM) return g; const d = q.s - DOOR, near = ease(RIM, RIM + 4, a), wild = ease(6, 60, d);
+      return lerp(g, q.c + 0.7 * wild, ease(RIM, 34, a)) + wild * ((n2(q.s * 0.052, x * 0.06 + 9) - 0.5) * 1.7 * near + (n2(q.s * 0.21, x * 0.23) - 0.5) * 0.4 * near);
+    }
+    let turf_ = null; const turf = () => turf_ || (turf_ = LS.bend(new T.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 'turf' + (low ? 'low' : ''), (s) => {
+      Object.assign(s.uniforms, { uLawn: { value: pics.lawn }, uLawnN: { value: pics.lawn_n }, uSlab: { value: pics.slabs }, uSlabN: { value: pics.slabs_n }, uSoil: { value: pics.soil }, uSoilN: { value: pics.soil_n }, uIce: { value: pics.ice }, uNoise: U.uNoise, uMud: U.uMud });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vN_;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN_ = normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vW, vN_; uniform sampler2D uLawn, uLawnN, uSlab, uSlabN, uSoil, uSoilN, uIce, uNoise; uniform vec3 uMud; vec3 nrm_; float gloss_;
+          float h2(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+          // The same picture turned about from tile to tile, so the one cracked slab does not come round like a clock. Which size to read is worked out before it is turned, or the joins would show.
+          vec4 flip(sampler2D t, vec2 u, vec2 dx, vec2 dy, out vec2 way){ vec2 c = floor(u); float r = h2(c); way = vec2(r > 0.5 ? -1.0 : 1.0, fract(r * 7.0) > 0.5 ? -1.0 : 1.0); vec2 f = fract(u); f = mix(1.0 - f, f, step(0.0, way)); return textureGrad(t, f, dx, dy); }`)
+        .replace('#include <map_fragment>', `
+          vec2 p_ = vW.xz, dx_ = dFdx(p_), dy_ = dFdy(p_); float q_ = -vW.z - ${DOOR}.0, x_ = vW.x, ax_ = abs(x_);
+          float n0 = texture2D(uNoise, p_ * 0.0131).r, n1 = texture2D(uNoise, p_ * 0.067 + 0.3).r, n2 = texture2D(uNoise, p_ * 0.45).g, n3 = texture2D(uNoise, p_ * 1.7 + 0.13).b, e_ = (n1 - 0.5) * 9.0 + (n2 - 0.5) * 2.5;
+          vec2 la = p_ / 10.0, lb = vec2(p_.y + p_.x * 0.35, p_.x - p_.y * 0.35) / 14.7 + 0.37; float kl = smoothstep(0.36, 0.64, n1 * 0.5 + n0 * 0.5);
+          vec3 col = mix(texture2D(uLawn, la).rgb, texture2D(uLawn, lb).rgb, kl), N1 = texture2D(uLawnN, la).xyz, N2 = texture2D(uLawnN, lb).xyz; vec2 nn = mix(N1.xy, N2.yx, kl) * 2.0 - 1.0; float hi_ = mix(N1.z, N2.z, kl), nk = 0.8;
+          col *= (0.62 + 0.56 * n0) * (0.86 + 0.28 * n1); gloss_ = 0.95;
+          // where he drives the grass has gone and it is all mud, with two ruts in it
+          float tw = x_ - (texture2D(uNoise, vec2(0.31, vW.z * 0.0061)).r - 0.5) * 7.0, bald = smoothstep(9.0, 2.5, ax_ + (n1 - 0.5) * 8.0) * smoothstep(0.36, 0.62, n1 * 0.45 + n0 * 0.55 + 0.10), rut = smoothstep(0.75, 0.30, abs(abs(tw) - 1.25)) * smoothstep(0.32, 0.55, n1);
+          float mud_ = clamp(bald * 0.80 + rut * 0.55, 0.0, 0.92); col = mix(col, uMud * (0.55 + 0.95 * hi_) * (0.8 + 0.5 * n2), mud_); gloss_ = mix(gloss_, 0.42 + 0.4 * n2, mud_ * smoothstep(0.55, 0.30, hi_));
+          float rime = smoothstep(0.50, 0.74, n1 * 0.55 + n2 * 0.45) * (1.0 - mud_ * 0.8); col = mix(col, vec3(0.60, 0.67, 0.72) * (0.55 + 0.6 * hi_), rime * 0.42);
+          // the dug bed
+          float soil = smoothstep(-2.5, 2.5, q_ - ${BEDS[3].at}.0 + e_ * 0.5) * smoothstep(2.5, -2.5, q_ - ${BEDS[4].at}.0 + e_ * 0.5) * smoothstep(0.7, -0.7, ax_ - 29.0 + e_ * 0.12);
+          if (soil > 0.0) { vec2 sa = p_ / 10.0, sb = vec2(0.5 - p_.y, p_.x) / 13.1 + 0.21; vec3 A = mix(texture2D(uSoil, sa).rgb, texture2D(uSoil, sb).rgb, kl), B = mix(texture2D(uSoilN, sa).xyz, texture2D(uSoilN, sb).xyz, kl); float row_ = 0.5 + 0.5 * cos(x_ * 1.5708); A *= (0.70 + 0.5 * n0) * mix(1.0, 0.62 + 0.55 * row_, smoothstep(8.0, 13.0, ax_)); A = mix(A, uMud * (0.5 + 0.8 * B.z), rut * 0.6); col = mix(col, A, soil); nn = mix(nn, B.xy * 2.0 - 1.0, soil); nk = mix(nk, 1.15, soil); gloss_ = mix(gloss_, 0.92 - 0.35 * rut, soil); }
+          // the frozen pond, with snow blown up against its edges
+          float pond_ = smoothstep(-4.0, 4.0, q_ - ${BEDS[2].at}.0 + e_) * smoothstep(4.0, -4.0, q_ - ${BEDS[3].at}.0 + e_), rim_ = ax_ - 14.5 + e_ * 0.45, ice = pond_ * smoothstep(0.9, -0.9, rim_), drift = pond_ * smoothstep(4.6, 0.6, abs(rim_ - 1.0) + (n2 - 0.5) * 3.0);
+          if (ice > 0.0) { vec2 w_; vec3 A = flip(uIce, p_ / 20.0, dx_ / 20.0, dy_ / 20.0, w_).rgb; A *= 0.74 + 0.42 * n0; float dustd = smoothstep(0.56, 0.72, n0 * 0.4 + n1 * 0.6); A = mix(A, vec3(0.62, 0.68, 0.73) * (0.75 + 0.35 * n2), dustd * 0.55); float sk = smoothstep(0.66, 0.74, texture2D(uNoise, vec2(p_.x * 0.9 + p_.y * 0.05, p_.y * 0.028)).g) * smoothstep(9.0, 3.0, ax_); A = mix(A, vec3(0.70, 0.76, 0.80), max(sk * 0.5, rut * 0.35)); col = mix(col, A, ice); nk *= 1.0 - ice; gloss_ = mix(gloss_, 0.13 + 0.5 * dustd + 0.25 * sk + 0.12 * n1, ice); }
+          col = mix(col, vec3(0.66, 0.72, 0.77) * (0.78 + 0.26 * n2), clamp(drift, 0.0, 1.0) * 0.85); gloss_ = mix(gloss_, 0.9, drift * 0.85);
+          // the slabs: a patio against the house, then a path two wide with the lawn creeping in from both sides
+          float path_ = smoothstep(0.55, -0.15, ax_ - 12.0 + (n2 - 0.30) * 1.7), pat = smoothstep(0.4, -0.4, q_ - 72.0 + (n2 - 0.4) * 1.4) * step(ax_, 36.0), slab = max(path_, pat) * smoothstep(5.0, -5.0, q_ - ${BEDS[1].at}.0 + e_ * 1.6);
+          if (slab > 0.0) { vec2 w_; vec2 su = vec2(x_, vW.z + 0.0) / 24.0; vec3 A = flip(uSlab, su, dx_ / 24.0, dy_ / 24.0, w_).rgb; vec2 w2; vec3 B = flip(uSlabN, su, dx_ / 24.0, dy_ / 24.0, w2).xyz; float weed = smoothstep(0.62, 0.76, n1 * 0.55 + n2 * 0.45 + smoothstep(8.0, 12.0, ax_) * 0.10 * (1.0 - pat)); A *= (0.62 + 0.52 * n0) * (0.88 + 0.24 * n1); A = mix(A, uMud * (0.7 + 0.8 * n2), rut * 0.45 + smoothstep(0.58, 0.72, n0 * 0.5 + n1 * 0.5) * 0.35); A = mix(A, col, weed * 0.75); A = mix(A, vec3(0.62, 0.69, 0.75), rime * 0.40 * (1.0 - rut)); col = mix(col, A, slab); nn = mix(nn, (B.xy * 2.0 - 1.0) * w2, slab); nk = mix(nk, 1.0, slab); gloss_ = mix(gloss_, mix(0.82, 0.30, smoothstep(0.60, 0.70, n1) * (1.0 - weed)), slab); }
+          float byhouse = smoothstep(14.0, 0.0, q_); col *= 1.0 - 0.45 * byhouse; col *= 1.0 - 0.30 * smoothstep(${FENCE - 9}.0, ${FENCE}.0, ax_);
+          nrm_ = normalize(vN_ + vec3(nn.x, 0.0, nn.y) * nk); diffuseColor.rgb = col;`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gloss_, 0.08, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(turned_ * nrm_, 0.0)).xyz);').replace('float h2(vec2 p)', 'uniform mat3 uTurned; \n#define turned_ uTurned\nfloat h2(vec2 p)');
+      s.uniforms.uTurned = { value: TURNED };
+    }));
+    const TURNED = new T.Matrix3();
 
     const X = [0]; for (const x of [1.7, 3.4, 5.0, 6.2, 7.4, 8.6, 9.7, RIM, 11.9, 13.6, 16, 19.5, 24, 30, 38, 50, 70, 110, 240]) { X.push(x); X.unshift(-x); }
     const NX = X.length, ROWS = low ? 13 : 17, idx = []; for (let r = 0; r < ROWS - 1; r++) for (let i = 0; i < NX - 1; i++) { const a = r * NX + i, b = a + 1, c = a + NX, d = c + 1; if ((i < NX / 2) === (r % 2 === 0)) idx.push(a, b, d, a, d, c); else idx.push(a, b, c, b, d, c); }
@@ -213,12 +261,12 @@
     const chunks = [], boards = []; let house = null;
     function newChunk() {
       const g = new T.BufferGeometry(), n = ROWS * NX; for (const [k, s] of [['position', 3], ['normal', 3], ['aT', 4], ['aG', 4]]) g.setAttribute(k, new T.BufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage)); g.setIndex(idx);
-      const m = new T.Mesh(g, earth); m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return { k: null, m, g };
+      const m = new T.Mesh(g, earth); m.receiveShadow = true; m.frustumCulled = false; plot.add(m); return { k: null, m, g };
     }
     const Yb = new Float32Array((ROWS + 2) * NX);
     function fillChunk(c, k) {
-      c.k = k; const s0 = k * CH, st = CH / (ROWS - 1), a = c.g.attributes; let v = 0;
-      for (let r = -1; r <= ROWS; r++) { const q = row(s0 + r * st); for (let i = 0; i < NX; i++) Yb[(r + 1) * NX + i] = landAt(q, X[i]); }
+      c.k = k; const s0 = k * CH, st = CH / (ROWS - 1), a = c.g.attributes, how = indoors ? lawnAt : landAt; let v = 0; c.m.material = indoors ? turf() : earth;
+      for (let r = -1; r <= ROWS; r++) { const q = row(s0 + r * st); for (let i = 0; i < NX; i++) Yb[(r + 1) * NX + i] = how(q, X[i]); }
       for (let r = 0; r < ROWS; r++) {
         const s = s0 + r * st, w = [0, 1, 2, 3].map((z) => share(s, z)); let t0 = 0, t1 = 0, t2 = 0, sa = 0, gr = 0, wt = 0; for (let z = 0; z < 4; z++) if (w[z]) { const L = looks[z]; t0 += w[z] * L.tint[0]; t1 += w[z] * L.tint[1]; t2 += w[z] * L.tint[2]; sa += w[z] * L.sat; gr += w[z] * L.grass; wt += w[z] * L.wet; }
         for (let i = 0; i < NX; i++, v++) {
@@ -242,15 +290,17 @@
 
     /* ----- things standing about ----- */
     const propMat = LS.toy(false), itemMat = LS.toy(false), goldMat = LS.toy(false, null, true), props = {}, items_ = {};
-    const CAP = { weeds: 760, rock1: 120, rock2: 120, rock3: 120, moonrock: 120, tin1: 40, tin2: 40 };
-    const prop = (n) => { if (!props[n]) { props[n] = new Pool(LS.model(n), propMat, CAP[n] || 40, n !== 'weeds'); if (n === 'weeds') props[n].mesh.receiveShadow = true; scene.add(props[n].mesh); } return props[n]; };
+    const CAP = { weeds: 760, rock1: 120, rock2: 120, rock3: 120, moonrock: 120, tin1: 40, tin2: 40, grassa: 420, grassb: 420, leafa: 260, leafb: 260, clover: 120, sproutst: 60, cabbage: 60 }, FLIMSY = { weeds: 1, grassa: 1, grassb: 1, leafa: 1, leafb: 1, clover: 1 };
+    const prop = (n) => { if (!props[n]) { props[n] = new Pool(LS.model(n), propMat, CAP[n] || 40, !FLIMSY[n]); if (FLIMSY[n]) props[n].mesh.receiveShadow = true; plot.add(props[n].mesh); } return props[n]; };
     const item = (n, geo, mat) => { if (!items_[n]) { items_[n] = new Pool(geo || LS.model(n), mat || (n === 'coin' || n === 'bigcoin' ? goldMat : itemMat), n === 'coin' ? 240 : n === 'splint' ? 140 : 60, !mat); scene.add(items_[n].mesh); } return items_[n]; };
-    const shade = new Pool(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), LS.bend(new T.MeshBasicMaterial({ map: LS.dot(), color: '#0B0704', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 'blob'), 420, false); shade.mesh.renderOrder = 1; scene.add(shade.mesh);
-    const BLOB = { shed: 0, weeds: 0, pole: 1.4, mast: 1.6, gantry: 0, crane: 0, tree1: 2, tree2: 1.8, cliff1: 0, cliff2: 0, groyne: 0, board: 1.6 };
+    const shade = new Pool(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), LS.bend(new T.MeshBasicMaterial({ map: LS.dot(), color: '#0B0704', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 'blob'), 420, false); shade.mesh.renderOrder = 1; plot.add(shade.mesh);
+    const BLOB = { shed: 0, weeds: 0, pole: 1.4, mast: 1.6, gantry: 0, crane: 0, fencep: 0, ggate: 0, heron: 4, tree1: 2, tree2: 1.8, cliff1: 0, cliff2: 0, groyne: 0, board: 1.6 };
     // sink: how far into the ground. flat: 1 leans it with the slope along the road.
+    let bare = 0;      // how much room to leave round him: in the garage the camera goes right round the car, so nothing may stand in its way
     function put(name, x, s, ry, k, sink, sy) {
-      const y = land(s, x) - (sink || 0); prop(name).add(place(x, y, -s, 0, ry, 0, k, sy || k, k)); const u = LS.model(name).userData, b = BLOB[name] === undefined ? Math.max(u.hi[0] - u.lo[0], u.hi[2] - u.lo[2]) * k * 1.35 : BLOB[name] * k;
-      if (b) { const a = (land(s + 1, x) - land(s - 1, x)) / 2, c = (land(s, x + 1) - land(s, x - 1)) / 2; shade.add(place(x, y + (sink || 0) + 0.05, -s, Math.atan(a), 0, Math.atan(c), Math.min(b, 13), 1, Math.min(b, 13))); }
+      if (bare) { const u = LS.model(name).userData; if (Math.hypot(x, s) - Math.max(u.hi[0] - u.lo[0], u.hi[2] - u.lo[2]) * k * 0.6 < bare) return; }
+      const y = land(s, x) - (sink || 0); prop(name).add(lay(x, y, -s, 0, ry, 0, k, sy || k, k)); const u = LS.model(name).userData, b = BLOB[name] === undefined ? Math.max(u.hi[0] - u.lo[0], u.hi[2] - u.lo[2]) * k * 1.35 : BLOB[name] * k;
+      if (b) { const a = (land(s + 1, x) - land(s - 1, x)) / 2, c = (land(s, x + 1) - land(s, x - 1)) / 2; shade.add(lay(x, y + (sink || 0) + 0.05, -s, Math.atan(a), 0, Math.atan(c), Math.min(b, 13), 1, Math.min(b, 13))); }
     }
     const DRESS = [
       function yard(k, s0, side, R, pick) {
@@ -277,6 +327,34 @@
         if (R() < 0.5) put('crystal', out(at(12, 19)), s0 + at(0, 24), R() * 6.28, at(1.2, 2.6), 0.2); if (R() < 0.4) put('spire', out(at(24, 42)), s0 + at(0, 24), R() * 6.28, at(0.8, 1.5), 0.6); if (((k % 9) + 9) % 9 === (side > 0 ? 2 : 6)) put('lander', out(22), s0 + 10, R() * 6.28, 1.1, 0.2); if (((k % 17) + 17) % 17 === 5 && side > 0) put('hulk2', 16, s0 + 6, 2, 1.1, 0.3);
       },
     ];
+    DRESS[Sim.GARDEN] = function garden(k, s0, side, R, pick) {
+      const g = k - FIRST, d = s0 - DOOR + 12, bed = Sim.bedOf(s0 + 1), at = (a, b) => a + R() * (b - a), out = (x) => side * x, h2 = (n) => ((g % n) + n) % n, face = -side * Math.PI / 2, last_ = track.goal - s0;
+      if (last_ < -80) { if (R() < 0.5) put('bushd', out(at(18, 40)), s0 + at(0, 24), R() * 6, at(1, 1.8), 0.4); return; }
+      const shed = (bed === 0 && side > 0 && (g === 9 || g === 10)) || (bed === 4 && side < 0 && (last_ > 300 && last_ <= 350)), hut = shed && (bed === 0 ? g === 9 : last_ > 325);
+      if (hut) put('shedg', out(36), s0 + 25, face, 1, 0.9); if (!shed && last_ > 0) panel(side, s0);
+      const by = out(at(33, 39)), near = out(at(14, 17)), mid = out(at(20, 29)), z = s0 + at(3, 9), z2 = s0 + at(13, 22);
+      if (g === 0) { put('pot3', out(34), s0 + 7, face, 1, 0.1); if (side > 0) { put('gchair', 25, s0 + 17, -0.9, 1, 0.1); put('footb', 19, s0 + 22, 0, 1, 0.1); } else { put('bbq', -25, s0 + 15, 0.8, 1, 0.1); put('hosec', -36, s0 + 21, 0, 1, 0.1); } return; }
+      if (g === 1) { if (side > 0) { put('wcan', 19, s0 + 6, 2.2, 1, 0.1); put('gchair', 31, s0 + 12, -1.6, 1, 0.1); } else { put('bucketg', -17, s0 + 8, 0, 1, 0.1); put('gnomeg', -21, s0 + 19, 0.9, 1.15, 0.1); } return; }
+      if (shed) { put(pick(['barrowg', 'wcan', 'bucketg']), out(at(13.5, 15)), s0 + (hut ? 4 : 21), face + at(-0.6, 0.6), 1, 0.1); return; }
+      const HEDGE = ['bushh', 'bushd', 'bushh', 'bushd', 'pot3', 'bushd'], BITS = [['gnomeg', 'wcan', 'birdt', 'bucketg', 'footb', 'pot3', 'spade', 'hosec', 'gnomeg', 'stump'], ['stump', 'logp', 'hedgeh', 'birdt', 'gchair', 'footb', 'gnomeg', 'bath', 'bushh', 'barrowg'], ['bucketg', 'gnomeg', 'wcan', 'stump', 'logp', 'gnomeg', 'heron', 'spade'], null, ['logp', 'stump', 'gchair', 'bbq', 'barrowg', 'footb', 'birdt', 'gnomeg', 'hedgeh', 'bath', 'hosec']][bed];
+      if (bed === 3) {      // rows of winter veg, with canes and whatever he left out there
+        const crop = Math.floor(g / 3) % 2 === (side > 0 ? 0 : 1); if (crop) { put('sproutst', out(15), s0 + 6, R() * 6, at(0.9, 1.1), 0.2); put('sproutst', out(15.4), s0 + 18.5, R() * 6, at(0.9, 1.1), 0.2); if (!low) put('sproutst', out(23), s0 + 12, R() * 6, at(0.9, 1.1), 0.2); } else { put('cabbage', out(16), s0 + 7, R() * 6, at(0.9, 1.15), 0.2); put('cabbage', out(16.5), s0 + 19, R() * 6, at(0.9, 1.15), 0.2); if (!low) put('cabbage', out(25), s0 + 13, R() * 6, at(0.9, 1.15), 0.2); }
+        if (h2(3) === (side > 0 ? 0 : 1)) put('canes', out(34), s0 + 12, R() * 6, 1, 0.2); if (h2(4) === (side > 0 ? 2 : 0)) put(pick(['spade', 'trowel', 'wcan', 'barrowg', 'bucketg', 'gnomeg']), out(at(19.5, 21)), s0 + 24.5, face + at(-0.5, 0.5), 1.05, 0.2); if (R() < 0.35) put('bushd', by, z, R() * 6, at(0.9, 1.3), 0.3);
+      } else {
+        put(pick(HEDGE), by, z, R() * 6.28, at(0.9, 1.35), 0.3); if (R() < 0.6) put(pick(HEDGE), by, z2, R() * 6.28, at(0.8, 1.25), 0.3);
+        const n = pick(BITS), turn = n === 'heron' || n === 'wcan' ? face + 1.2 : n === 'gnomeg' || n === 'hedgeh' || n === 'birdt' || n === 'logp' || n === 'gchair' || n === 'bbq' || n === 'spade' ? face * at(0.35, 0.95) : R() * 6.28; if (R() < 0.75) put(n, n === 'gnomeg' || n === 'hedgeh' || n === 'footb' || n === 'bucketg' || n === 'wcan' ? near : mid, z2, turn, at(0.95, 1.25), 0.15);
+        if (bed === 2) { for (let i = 0; i < 2; i++) put(pick(['rock1', 'rock2', 'rock3']), out(at(15.5, 19)), s0 + at(0, 25), R() * 6.28, at(0.6, 1.7), 0.3); if (h2(5) === (side > 0 ? 1 : 3)) put('heron', out(17.5), s0 + 12, face + 0.9 * side, 1.1, 0.1); }
+      }
+      if (last_ <= 25 && last_ > 0) for (const x of [25.4, 49.4]) { const y = Math.min(land(track.goal, side * (x - 11)), land(track.goal, side * (x + 11))) - 0.7; prop('fencep').add(lay(side * x, y, -track.goal, 0, 0, 0, 1)); }
+      if (last_ <= 25 && last_ > 0 && side > 0) prop('ggate').add(lay(0, track.height(track.goal) - 0.1, -track.goal, 0, 0, 0, 1));
+      // what is underfoot: grass in tufts wherever there is lawn, dead leaves everywhere
+      const grassy = bed === 1 || bed === 4 ? 1 : bed === 0 ? 0.8 : 0.45, n = Math.round((low ? 7 : 17) * grassy), m = low ? 5 : 11;
+      for (let i = 0; i < n; i++) { const u = R(), x = side * ((bed === 0 ? 12.6 : bed === 2 ? 16.5 : bed === 3 ? 29.5 : 9.6) + u * u * 20), s = s0 + R() * CH; if (n2(s * 0.10, x * 0.13) > 0.36 && Math.abs(x) < FENCE - 1) prop(R() < 0.55 ? 'grassa' : 'grassb').add(lay(x, land(s, x) - 0.08, -s, 0, R() * 6.28, 0, 0.55 + R() * (bed === 2 ? 1.1 : 0.55))); }
+      for (let i = 0; i < m; i++) { const x = side * Math.pow(R(), 0.7) * 34, s = s0 + R() * CH, y = Math.abs(x) < RIM ? track.ground(s, x) : land(s, x); prop(R() < 0.45 ? 'leafa' : 'leafb').add(lay(x, y + 0.03, -s, 0, R() * 6.28, 0, 0.42 + R() * 0.5)); }
+      if (!low && grassy === 1) for (let i = 0; i < 3; i++) { const x = side * at(10, 26), s = s0 + R() * CH; prop('clover').add(lay(x, land(s, x) - 0.04, -s, 0, R() * 6.28, 0, at(0.6, 1))); }
+    };
+    // a length of fence, leaning with the slope the way a real one is put up: the posts stay upright
+    function panel(side, s0) { const x = side * FENCE, a = land(s0 + 0.5, x), b = land(s0 + CH - 0.5, x), m = lay(x, (a + b) / 2 - 0.9, -(s0 + CH / 2), 0, -side * Math.PI / 2, 0, CH / 24, 1, 1); m.elements[1] += (side > 0 ? -1 : 1) * ((b - a) / CH) * (CH / 24); prop('fencep').add(m); }
     function dress(k) {
       const s0 = k * CH, i = track.slotAt(Math.max(0, s0 + 10)), r = rooms[i].room, end = track.goal || (rooms[i + 1] ? rooms[i + 1].start : 1e9); if (i && s0 < rooms[i].start - 2) return;
       for (const side of [-1, 1]) {
@@ -284,13 +362,13 @@
         const g = Math.round((low ? 10 : 26) * looks[r].grass); for (let i = 0; i < g; i++) { const u = R(), x = side * (9.4 + u * u * 26), s = s0 + R() * CH; if (n2(s * 0.12, x * 0.14) > 0.42) prop('weeds').add(place(x, land(s, x) - 0.03, -s, 0, R() * 6.28, 0, 0.8 + R() * 0.9)); }
       }
       if (k === 0 && r < 2) { put('shed', -19.5, 13, 0.95, 1.05, 0.5); put('tyrepile', -12.6, 3.5, 1, 0.9, 0.1); put('hulk2', 14.4, 5, 2.5, 1.05, 0.1); }
-      if (s0 > 0 && s0 % 50 === 0 && !(end - s0 < 4) && !(track.goal && s0 > track.goal - 12)) { const side = s0 % 100 ? -1 : 1, x = side * 9.1; prop('board').add(place(x, land(s0, x) - 0.12, -s0, 0, Math.PI - side * 0.22, 0.02 * side, 1.25)); boards.push([s0, x, side]); }
+      if (s0 > 0 && s0 % (r > 3 ? 100 : 50) === 0 && !(r > 3 && s0 < rooms[i].start + 40) && !(end - s0 < 4) && !(track.goal && s0 > track.goal - 12)) { const side = s0 % (r > 3 ? 200 : 100) ? -1 : 1, x = side * 9.1; prop('board').add(lay(x, land(s0, x) - 0.12, -s0, 0, Math.PI - side * 0.22, 0.02 * side, 1.25)); boards.push([s0, x, side]); }
     }
 
     /* ----- painted numbers on the boards ----- */
     const nums = []; const numGeo = new T.PlaneGeometry(2.05, 1.03);
     function number(i) {
-      if (nums[i]) return nums[i]; const cv = LS.canvas(256, 128, () => {}), m = new T.Mesh(numGeo, LS.bend(new T.MeshStandardMaterial({ map: LS.tex(cv, { clamp: true }), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 'plain')); m.frustumCulled = false; m.receiveShadow = true; m.userData = { cv, text: '' }; m.renderOrder = 2; scene.add(m); return (nums[i] = m);
+      if (nums[i]) return nums[i]; const cv = LS.canvas(256, 128, () => {}), m = new T.Mesh(numGeo, LS.bend(new T.MeshStandardMaterial({ map: LS.tex(cv, { clamp: true }), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 'plain')); m.frustumCulled = false; m.receiveShadow = true; m.userData = { cv, text: '' }; m.renderOrder = 2; plot.add(m); return (nums[i] = m);
     }
     // Stencilled on with half a tin of paint: letters with bits missing.
     function worn(x, W, H, n, seed_) { const R = rng(seed_); x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < n; i++) { x.globalAlpha = 0.25 + R() * 0.6; x.beginPath(); x.ellipse(R() * W, R() * H, 1 + R() * R() * 9, 0.6 + R() * 2.2, R() * 3, 0, 7); x.fill(); } x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; }
@@ -310,16 +388,20 @@
       s.uniforms.uNoise = U.uNoise; s.uniforms.uMud = U.uMud; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aK; varying vec2 vK, vQ; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK; vQ = uv; vW = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vK, vQ; varying vec3 vW; uniform sampler2D uNoise; uniform vec3 uMud; float thick_;')
         .replace('#include <map_fragment>', `float n_ = texture2D(uNoise, vW.xz * 0.11 + vK.y).r, m_ = texture2D(uNoise, vW.xz * 0.45 + vK.y * 3.0).r; thick_ = 1.0 - length(vQ) + (n_ - 0.5) * 0.75 + (m_ - 0.5) * 0.18;
-          float soap_ = step(1.5, vK.x), oil = step(0.5, vK.x); diffuseColor.a = smoothstep(0.10, 0.22, thick_) * mix(0.92, 0.95, oil); vec3 sheen = 0.5 + 0.5 * cos(6.2832 * (thick_ * 2.6 + vec3(0.0, 0.33, 0.67)));
-          diffuseColor.rgb = mix(uMud * (0.30 + 0.35 * m_), vec3(0.006, 0.006, 0.008) + sheen * 0.030 * smoothstep(0.55, 0.15, thick_), oil); if (soap_ > 0.5) { diffuseColor.rgb = mix(vec3(0.10, 0.42, 0.09), vec3(0.86, 0.95, 0.84), smoothstep(0.30, 0.12, thick_) * smoothstep(0.35, 0.62, m_)) + sheen * 0.05; diffuseColor.a *= 0.86; }`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.62, 0.10, smoothstep(0.35, 0.62, thick_)), 0.05, oil);')
+          float fl_ = step(2.5, vK.x) * step(vK.x, 3.5), ic_ = step(3.5, vK.x), soap_ = step(1.5, vK.x) * step(vK.x, 2.5), oil = step(0.5, vK.x) * (1.0 - fl_); diffuseColor.a = smoothstep(0.10, 0.22, thick_) * mix(0.92, 0.95, oil); vec3 sheen = 0.5 + 0.5 * cos(6.2832 * (thick_ * 2.6 + vec3(0.0, 0.33, 0.67)));
+          diffuseColor.rgb = mix(uMud * (0.30 + 0.35 * m_), vec3(0.006, 0.006, 0.008) + sheen * 0.030 * smoothstep(0.55, 0.15, thick_), oil); if (soap_ > 0.5) { diffuseColor.rgb = mix(vec3(0.10, 0.42, 0.09), vec3(0.86, 0.95, 0.84), smoothstep(0.30, 0.12, thick_) * smoothstep(0.35, 0.62, m_)) + sheen * 0.05; diffuseColor.a *= 0.86; }
+          if (fl_ > 0.5) { diffuseColor.rgb = vec3(0.80, 0.77, 0.71) * (0.62 + 0.55 * m_); diffuseColor.a = smoothstep(0.02, 0.36, thick_ + (m_ - 0.5) * 0.5) * 0.96; } if (ic_ > 0.5) { diffuseColor.rgb = mix(vec3(0.20, 0.27, 0.32), vec3(0.62, 0.70, 0.76), smoothstep(0.30, 0.10, thick_) + smoothstep(0.62, 0.70, m_) * 0.5); diffuseColor.a = smoothstep(0.08, 0.20, thick_) * 0.88; }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.62, 0.10, smoothstep(0.35, 0.62, thick_)), 0.05, oil); if (vK.x > 2.5 && vK.x < 3.5) roughnessFactor = 1.0;')
         .replace('#include <normal_fragment_maps>', `{ vec2 g = vec2(texture2D(uNoise, vW.xz * 0.45 + vK.y * 3.0 + vec2(0.01, 0.0)).r - m_, texture2D(uNoise, vW.xz * 0.45 + vK.y * 3.0 + vec2(0.0, 0.01)).r - m_) * (1.0 - oil) * smoothstep(0.66, 0.35, thick_) * 2.6; normal = normalize(normal + (viewMatrix * vec4(-g.x, 0.0, -g.y, 0.0)).xyz); }`);
     })); pour.receiveShadow = true; pour.frustumCulled = false; pour.renderOrder = 1; scene.add(pour);
-    function pourAll(s) {
+    const WK = [0, 0, 0, 0]; pour.matrixAutoUpdate = false;
+    // eye: the loose camera, when he is looking round without the car. Then what is drawn goes by how far off it is in the room, not how far along the road.
+    const spotIn = (it) => { if (it.X === undefined) { const W = track.walk(it.s, WK); it.X = W[0] + Math.cos(W[2]) * it.x; it.Z = W[1] + Math.sin(W[2]) * it.x; } return it; }, offBy = (it, eye) => { spotIn(it); return Math.hypot(it.X - eye.x, it.Z - eye.z); };
+    function pourAll(s, eye) {
       const a = pg.attributes; let q = 0;
       for (const it of track.items) {
-        if (it.s < s - 30) continue; if (it.s > s + VIEW + CH || q >= PMAX) break; if (it.t !== 'mud' && it.t !== 'oil') continue;
-        for (let i = 0; i < PN; i++) for (let j = 0; j < PN; j++) { const u = (j / (PN - 1)) * 2 - 1, v = (i / (PN - 1)) * 2 - 1, x = it.x + u * it.hw * 1.35, z = it.s + v * it.hl * 1.35, y = track.ground(z, x), n = (q * PN + i) * PN + j, dx = (track.ground(z, x + 0.3) - track.ground(z, x - 0.3)) / 0.6, ds = (track.ground(z + 0.3, x) - track.ground(z - 0.3, x)) / 0.6, l = 1 / Math.hypot(1, dx, ds); a.position.setXYZ(n, x, y + 0.035, -z); a.normal.setXYZ(n, -dx * l, l, ds * l); a.uv.setXY(n, u * 1.2, v * 1.2); a.aK.setXY(n, it.soap ? 2 : it.t === 'oil' ? 1 : 0, it.turn); }
+        if (eye) { if (q >= PMAX) break; if (!(it.t === 'mud' || it.t === 'oil') || offBy(it, eye) > (it.s > DOOR ? 170 : 105)) continue; } else if (it.s < s - 30) continue; if ((!eye && it.s > s + VIEW + CH) || q >= PMAX) break; if ((it.t !== 'mud' && it.t !== 'oil') || it.pool) continue; const W = track.walk && track.walk(it.s, WK), kind = it.flour ? 3 : it.t === 'mud' ? 0 : it.soap ? 2 : indoors && it.s > DOOR ? 4 : 1;
+        for (let i = 0; i < PN; i++) for (let j = 0; j < PN; j++) { const u = (j / (PN - 1)) * 2 - 1, v = (i / (PN - 1)) * 2 - 1, x = it.x + u * it.hw * 1.35, z = it.s + v * it.hl * 1.35, y = track.ground(z, x), n = (q * PN + i) * PN + j, dx = (track.ground(z, x + 0.3) - track.ground(z, x - 0.3)) / 0.6, ds = (track.ground(z + 0.3, x) - track.ground(z - 0.3, x)) / 0.6, l = 1 / Math.hypot(1, dx, ds); if (W) { track.walk(z, WK); const c = Math.cos(WK[2]), e = Math.sin(WK[2]); a.position.setXYZ(n, WK[0] + c * x, y + 0.035, WK[1] + e * x); a.normal.setXYZ(n, (-dx * c - ds * e) * l, l, (ds * c - dx * e) * l); } else { a.position.setXYZ(n, x, y + 0.035, -z); a.normal.setXYZ(n, -dx * l, l, ds * l); } a.uv.setXY(n, u * 1.2, v * 1.2); a.aK.setXY(n, kind, it.turn); }
         q++;
       }
       pg.setDrawRange(0, q * (PN - 1) * (PN - 1) * 6); pour.visible = q > 0; for (const k in a) a[k].needsUpdate = true;
@@ -328,27 +410,34 @@
     /* ----- things in the road ----- */
     const hot = { pad: lightMat('#FF8A1E', '#FFF1C4', 1.6), kick: lightMat('#FF7A16', '#FFF0C0', 1.85), mega: lightMat('#FF4A1C', '#FFE9C8', 3.75) };
     const tyre = LS.simple(new T.TorusGeometry(0.50, 0.20, 8, 18).rotateX(Math.PI / 2), '#26231F', 0.92, 0), halo = new Pool(new T.PlaneGeometry(1, 1), LS.bend(new T.MeshBasicMaterial({ map: LS.dot(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, color: '#FF7A2B', opacity: 0.42 }), 'halo'), 24, false); scene.add(halo.mesh);
-    let vis = 0, k0 = null, bits = [], pops = [], flats = [], tidy = 0, clear = false, poured = -1e9;
+    let vis = 0, k0 = null, bits = [], pops = [], flats = [], tidy = 0, clear = false, poured = -1e9, pouredZ = 0, loose = false;
+    // A little trampoline let into the ground: blue pad, black mat, bulbs running round it like the ones on a boost.
+    const hoops = []; function bouncer(i) {
+      if (hoops[i]) return hoops[i]; if (i === 0) return (hoops[0] = LS.simple(new T.TorusGeometry(3.15, 0.46, 8, 30).rotateX(Math.PI / 2).scale(1, 0.62, 1).translate(0, 0.12, 0), '#2C5C9C', 0.7, 0)); if (i === 1) return (hoops[1] = LS.simple(new T.SphereGeometry(2.8, 24, 6, 0, 6.2832, Math.PI / 2, Math.PI / 2).scale(1, 0.14, 1).translate(0, 0.40, 0), '#15161A', 0.85, 0)); const pos = [], uv = [], k = [], ix = [], add = (p, u, a) => { pos.push(...p); uv.push(...u); k.push(...a); return pos.length / 3 - 1; };
+      for (let q = 0; q < 26; q++) { const a = (q / 26) * 6.2832, x = Math.cos(a) * 3.62, z = Math.sin(a) * 3.62, v = q * 0.58, b = []; for (let j = 0; j < 6; j++) b.push(add([x + Math.cos(j * 1.047) * 0.10, 0.30, z + Math.sin(j * 1.047) * 0.10], [0, v], [1, q, 1])); const top = add([x, 0.44, z], [0, v], [1, q, 1]); for (let j = 0; j < 6; j++) ix.push(b[(j + 1) % 6], b[j], top); const f = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, w]) => add([x + u * 0.8, 0.34 + w * 0.8, z + 0.05], [u, w], [2, q, 1])); ix.push(f[0], f[1], f[2], f[0], f[2], f[3]); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('aK', new T.Float32BufferAttribute(k, 3)); g.setIndex(ix); return (hoops[2] = g);
+    }
     const seat = (it) => { if (it.gy === undefined) { it.gy = track.ground(it.s, it.x); it.rx = Math.atan((track.ground(it.s + 0.8, it.x) - track.ground(it.s - 0.8, it.x)) / 1.6); it.rz = Math.atan((track.ground(it.s, it.x + 0.6) - track.ground(it.s, it.x - 0.6)) / 1.2); } return it.gy; };
     // Some things come in more than one version, picked by their number so they never change while he looks at them.
-    const KINDS_OF = { gonk: ['gonk1', 'gonk2', 'gonk3'], bauble: ['bauble', 'baubler'], cracker: ['cracker', 'cracker2'], mug: ['mug', 'mug2'], cube: ['cube', 'cube2'], can: ['can'] };
+    const KINDS_OF = { gonk: ['gonk1', 'gonk2', 'gonk3'], bauble: ['bauble', 'baubler'], cracker: ['cracker', 'cracker2'], mug: ['mug', 'mug2'], cube: ['cube', 'cube2'], can: ['can'], abc: ['blocka', 'blockd'] };
     const shape = (it) => { if (it.look) return it.look; const k = KINDS_OF[it.model]; return (it.look = k ? k[it.id % k.length] : it.model); };
     const facing = (it) => (it.model === 'gonk' ? (it.turn - 0.5) * 0.7 : it.model === 'cracker' ? (it.turn - 0.5) * 0.9 : it.model === 'mug' ? it.turn * 6.2832 : (it.turn - 0.5) * (it.hl > 2 ? 0.5 : 1.8));
-    function drawItems(run, dt, cam) {
+    function drawItems(run, dt, cam, eye) {
       const { items } = track, s = run.s, t = U.uTime.value, all = Object.values(items_); let marked = false;
-      for (const p of all) p.begin(); halo.begin(); while (vis < items.length && items[vis].s < s - 36) vis++;
+      for (const p of all) p.begin(); halo.begin(); if (eye) vis = 0; else while (vis < items.length && items[vis].s < s - 36) vis++;
       tidy = run.done || clear ? Math.min(1, tidy + dt * 4) : 0;                 // clear a space round the car for the flag
       for (let i = vis; i < items.length; i++) {
-        const it = items[i]; if (it.s > s + VIEW - 10) break; if (it.s < s - 32) continue; if (!marked && it.s > s + 62) { marked = true; for (const p of Object.values(items_)) p.mark(); }
+        const it = items[i]; if (eye) { if (offBy(it, eye) > (it.s > DOOR ? 190 : 125)) continue; } else { if (it.s > s + VIEW - 10) break; if (it.s < s - 32) continue; } if (!eye && !marked && it.s > s + 62) { marked = true; for (const p of Object.values(items_)) p.mark(); }
         const y = seat(it), z = -it.s;
-        if (it.t === 'ramp') { const q = tidy && it.s < s + 26 && it.s + it.len > s - 22 ? 1 - tidy : 1, n = it.mega ? 'mega' : it.board ? 'board2' : 'kick', b = track.height(it.s) + track.across(it.s, it.x); if (q > 0) { item(n).add(place(it.x, b, z, 0, 0, 0, 1, q, 1)); item(n + '_', it.mega ? lights(24, 7, 4.2) : lights(12, 3.2, 2.3), hot[it.mega ? 'mega' : 'kick']).add(M); } continue; }
+        if (it.t === 'ramp') { const q = tidy && it.s < s + 26 && it.s + it.len > s - 22 ? 1 - tidy : 1, n = it.tray ? 'trayr' : it.pan ? 'dustpan' : it.board ? 'board2' : indoors ? (it.mega ? 'megag' : 'rampg') : it.mega ? 'mega' : 'kick', b = track.height(it.s) + track.across(it.s, it.x); if (q > 0) { item(n).add(place(it.x, b, z, 0, 0, 0, 1, q, 1)); item(n + '_', it.mega ? lights(24, 7, 4.2) : lights(12, 3.2, 2.3), hot[it.mega ? 'mega' : 'kick']).add(M); } continue; }
         if (it.t === 'pad') { item('padbase').add(place(it.x, y + 0.01, z, it.rx, 0, it.rz, 0.96, 1, 0.96)); item('pad_', lights(5.9, 0, 1.75, true), hot.pad).add(M); continue; }
-        if (it.flat) { item(shape(it)).add(place(it.x, y + 0.01, z, it.rx, facing(it), it.rz, 1.28, 0.075, 1.28)); continue; } if (it.gone || it.t === 'door' || it.t === 'mud' || it.t === 'oil') continue; let q = tidy && it.s > s - 17 && it.s < s + 27 ? 1 - tidy : 1; if (it.s < s && (it.t === 'coin' || it.t === 'big' || it.t === 'fuel' || it.t === 'rkt')) q *= clamp((it.s - s + 4.6) / 2.6, 0, 1); if (q <= 0) continue;
+        if (it.t === 'tramp') { const q = 1 - 0.35 * Math.exp(-(it.hop === undefined ? 9 : t - it.hop) * 5) * Math.cos((it.hop === undefined ? 0 : t - it.hop) * 26); item('tramp_a', bouncer(0)).add(place(it.x, y + 0.02, z, it.rx, 0, it.rz, 1)); item('tramp_b', bouncer(1)).add(place(it.x, y + 0.02, z, it.rx, 0, it.rz, 1, q, 1)); item('tramp_', bouncer(2), hot.pad).add(M); continue; }
+        if (it.flat) { item(shape(it)).add(place(it.x, y + 0.01, z, it.rx, facing(it), it.rz, 1.28, 0.075, 1.28)); continue; } if (it.gone || it.t === 'door' || it.t === 'mud' || it.t === 'oil') continue; let q = tidy && it.s > s - 17 && it.s < s + 27 ? 1 - tidy : 1; if (!eye && it.s < s && (it.t === 'coin' || it.t === 'big' || it.t === 'fuel' || it.t === 'rkt')) q *= clamp((it.s - s + 4.6) / 2.6, 0, 1); if (q <= 0) continue;
         switch (it.t) {
           case 'coin': item('coin').add(place(it.x, (it.y || y + 0.95) + Math.sin(t * 3 + it.s * 0.3) * 0.08, z, 0, t * 3.4 + it.s * 0.16 + it.x, 0, 0.95 * q)); break;
           case 'big': item('bigcoin').add(place(it.x, (it.y || y + 0.95) + 0.3, z, 0, t * 2.6, 0, 1.1 * q)); break;
-          case 'fuel': item('fuelcan').add(place(it.x, y + 1.25 + Math.sin(t * 3) * 0.12, z, 0, t * 2, 0.12, 1.55 * q)); halo.add(M.compose(P.set(it.x, y + 1.25, z), cam.quaternion, S.setScalar(4.2 * q))); break;
-          case 'rkt': item('spare').add(place(it.x, y + 1.5 + Math.sin(t * 3) * 0.15, z, 0.35, t * 2, 0, 1.2 * q)); halo.add(M.compose(P.set(it.x, y + 1.5, z), cam.quaternion, S.setScalar(4.6 * q))); break;
+          case 'fuel': item('fuelcan').add(place(it.x, y + 1.25 + Math.sin(t * 3) * 0.12, z, 0, t * 2, 0.12, 1.55 * q)); halo.add(M.compose(LS.foldAt(P.set(it.x, y + 1.25, z)), cam.quaternion, S.setScalar(4.2 * q))); break;
+          case 'rkt': item('spare').add(place(it.x, y + 1.5 + Math.sin(t * 3) * 0.15, z, 0.35, t * 2, 0, 1.2 * q)); halo.add(M.compose(LS.foldAt(P.set(it.x, y + 1.5, z)), cam.quaternion, S.setScalar(4.6 * q))); break;
           default: { const n = shape(it); item(n).add(place(it.x, y - (it.room === HOUSE ? 0 : 0.04), z, it.rx, facing(it), it.rz, q)); if (house && indoors) house.label(n, M, item); }
         }
       }
@@ -367,9 +456,11 @@
     const cB = new T.Color(), mixC = (c, a, b, k) => c.set(a).lerp(cB.set(b), k), mixR = (v, a, b, k) => v.copy(LS.raw(a)).lerp(LS.raw(b), k); let mood = -1;
     function light(s) {
       let r = track.slotAt(Math.max(0, s)), k = 0; const next = rooms[r + 1]; if (next && s > next.start - 70) k = 0.5 * ease(next.start - 70, next.start, s); else if (r && s < rooms[r].start + 70) { r--; k = 0.5 + 0.5 * ease(rooms[r + 1].start, rooms[r + 1].start + 70, s); }
-      const m = r + k; if (Math.abs(m - mood) < 1e-4) return; mood = m; const A = looks[rooms[r].room], B = looks[rooms[Math.min(rooms.length - 1, r + (k > 0 ? 1 : 0))].room];
+      const m = r + k; if (Math.abs(m - mood) < 1e-4) return; mood = m; blend(looks[rooms[r].room], looks[rooms[Math.min(rooms.length - 1, r + (k > 0 ? 1 : 0))].room], k);
+    }
+    function blend(A, B, k) {
       mixC(sun.color, A.sun, B.sun, k); sun.intensity = lerp(A.sunI, B.sunI, k); mixC(hemi.color, A.sky, B.sky, k); mixC(hemi.groundColor, A.gnd, B.gnd, k); hemi.intensity = lerp(A.amb, B.amb, k); mixC(scene.fog.color, A.fog, B.fog, k); mixC(U.uRim.value, A.rim, B.rim, k); mixC(U.uDust.value, A.dust, B.dust, k); mixC(U.uMud.value, A.mud, B.mud, k);
-      mixR(U.uHaze.value, A.haze, B.haze, k); U.uFog.value = lerp(A.fogK, B.fogK, k); mixR(skyU.uTop.value, A.top, B.top, k); mixR(skyU.uMid.value, A.mid, B.mid, k); mixR(skyU.uFogC.value, A.fog, B.fog, k); skyU.uCloud.value = lerp(A.cloud || 0, B.cloud || 0, k); skyU.uStar.value = lerp(A.star || 0, B.star || 0, k); skyU.uLA.value = skyline(A.line); skyU.uLB.value = skyline(B.line); skyU.uLK.value = k;
+      mixR(U.uHaze.value, A.haze, B.haze, k); U.uFog.value = lerp(A.fogK, B.fogK, k); mixR(skyU.uTop.value, A.top, B.top, k); mixR(skyU.uMid.value, A.mid, B.mid, k); mixR(skyU.uFogC.value, A.fog, B.fog, k); skyU.uCloud.value = lerp(A.cloud || 0, B.cloud || 0, k); skyU.uStar.value = lerp(A.star || 0, B.star || 0, k); skyU.uPale.value = lerp(A.pale || 0, B.pale || 0, k); skyU.uLA.value = skyline(A.line); skyU.uLB.value = skyline(B.line); skyU.uLK.value = k;
       const e = k > 0.5 ? B : A; scene.environment = envs[e.env]; scene.environmentIntensity = e.envI * (A.env === B.env ? 1 : 0.3 + 0.7 * Math.abs(k * 2 - 1));
     }
 
@@ -413,22 +504,30 @@
     const lineTex = LS.tex(LS.canvas(1024, 128, (x, W, H) => { chq(x, W, H, 24, 3, 'rgba(232,224,204,.95)', 'rgba(24,20,15,.88)'); worn(x, W, H, 420, 12); }), { clamp: true }), line = new T.Mesh(lg, LS.bend(new T.MeshStandardMaterial({ map: lineTex, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 'plain')); line.receiveShadow = true; line.frustumCulled = false; line.renderOrder = 1; scene.add(line);
     fin.visible = line.visible = false; fin.traverse((m) => { m.frustumCulled = false; }); scene.add(fin);
     function setFinish() {
-      const g = track.goal; fin.visible = line.visible = g > 0; if (!g) return; const w = indoors ? 15 : RIM + 0.4, a = lg.attributes;
+      const g = track.goal; fin.visible = line.visible = g > 0; if (!g) return; const w = RIM + 0.4, a = lg.attributes;
       for (let r = 0; r < 4; r++) for (let i = 0; i <= LN; i++) { const x = ((i / LN) * 2 - 1) * w, q = g - 1.5 + r, n = r * (LN + 1) + i; a.position.setXYZ(n, x, track.ground(q, x) + 0.045, -q); a.normal.setXYZ(n, 0, 1, 0); a.uv.setXY(n, i / LN, r / 3); } for (const k in a) a[k].needsUpdate = true; lg.computeVertexNormals();
-      fin.position.set(0, track.height(g), -g); for (const m of fin.userData.legs) m.visible = !indoors; fin.userData.gust = fin.userData.up = 0;
+      fin.position.set(0, track.height(g), -g); fin.userData.gust = fin.userData.up = 0;
     }
 
     const api = {
       sun, hemi, dir, envs, LOOK, itemMat, propMat, goldMat, land, get looks() { return looks; }, get track() { return track; },
       set(tr, sd, marks) {
         track = tr; seed = sd; vis = 0; k0 = null; bits = []; pops = []; flats = []; mood = -1; track.ensure(VIEW + 100); for (const k in gates) { scene.remove(gates[k]); delete gates[k]; }
-        rooms = tr.rooms; looks = lookFor(tr.map); indoors = tr.map.id === 'kitchen'; LS.setWay(tr); U.uPane.value = indoors ? 1 : 0; if (U.uMuddy) U.uMuddy.value = indoors ? 0.2 : 1; if (indoors && !house) house = LS.Kitchen(scene, { low, item: itemMat }); if (house) house.show(indoors); setFinish();
+        rooms = tr.rooms; looks = lookFor(tr.map); indoors = tr.map.id === 'kitchen'; LS.setWay(tr); U.uPane.value = indoors ? 1 : 0; if (U.uMuddy) U.uMuddy.value = indoors ? 0.2 : 1; if (indoors && !house) house = LS.Kitchen(scene, { low, item: itemMat }); if (house) house.show(indoors); pour.matrix.identity(); plot.matrix.identity(); TURNED.identity(); setFinish();
         for (const [g, v] of [[best, marks.best], [last, marks.last]]) { g.visible = v > 5; if (g.visible) { track.ensure(v + 40); write(g, g === best ? `BEST  ${v.toLocaleString('en-GB')} m` : v.toLocaleString('en-GB') + ' m', g === best); g.position.set(g === best ? 0 : 7.6, g === best ? track.height(v) : land(v, 7.6) - 0.1, -v); } }
         if (marks.last && marks.best && marks.best - marks.last < 6) last.visible = false; stop.visible = false; for (const c of chunks) c.k = null; void seed;
       },
-      clear(v) { clear = v; }, gust() { fin.userData.gust = 1; }, get indoors() { return indoors; }, flagSize(k) { stop.scale.setScalar(k); },
+      // The map between two levels: the road and everything on it is put away, and bits off each place's roadside stand about on a flat sheet instead, small. list: [model, x, z, turn, size]
+      table(list, text) {
+        for (const c of chunks) { c.k = null; c.m.visible = false; } k0 = null; nums.forEach((m) => { m.visible = false; }); for (const g of [pour, sea, best, last, fin, line, stop]) g.visible = false; for (const r in gates) gates[r].visible = false; if (house) house.show(false); plot.matrix.identity(); mood = -1; boards.length = 0;
+        const all = [...Object.values(props), ...Object.values(items_), halo, shade]; for (const p of all) p.begin(); for (const [n, x, z, ry, k] of list) { const u = LS.model(n).userData, b = Math.min(9, Math.max(u.hi[0] - u.lo[0], u.hi[2] - u.lo[2]) * k * 1.3); prop(n).add(lay(x, -0.05, z, 0, ry, 0, k)); shade.add(lay(x, 0.05, z, 0, 0, 0, b, 1, b)); }
+        for (const p of [...Object.values(props), ...Object.values(items_), halo, shade]) { p.mark(); p.end(); } write(stop, text);
+      },
+      tableTop(cam, dt, x, z, A, B, k) { blend(LOOK[A], LOOK[B], k); U.uSunV.value.copy(dir).transformDirection(cam.matrixWorldInverse); sky.position.copy(cam.position); sun.target.position.set(x, 0, z); sun.position.copy(sun.target.position).addScaledVector(dir, 90); if (stop.visible) { wave(stop.userData.f, 0.26, U.uTime.value, true); stop.rotation.y = Math.atan2(cam.position.x - stop.position.x, cam.position.z - stop.position.z) - 0.12; if (stop.position.y > stop.userData.y || stop.userData.v > 0) { stop.userData.v -= 70 * dt; stop.position.y += stop.userData.v * dt; if (stop.position.y < stop.userData.y && stop.userData.v < 0) { stop.position.y = stop.userData.y; stop.userData.v = 0; } } } },
+      pin(x, z, k) { stop.position.set(x, 9, z); stop.scale.setScalar(k); stop.userData.y = 0; stop.userData.v = -14; stop.visible = true; },
+      clear(v) { clear = v; }, space(r) { if (bare === r) return; bare = r; k0 = null; }, gust() { fin.userData.gust = 1; }, get indoors() { return indoors; }, flagSize(k) { stop.scale.setScalar(k); },
       // Is there a post or a board between these two spots? The results camera goes round the other side if so.
-      blocked(s0, x0, s1, x1) { const L = (s1 - s0) ** 2 + (x1 - x0) ** 2, near = (s, x) => { const u = clamp(((s - s0) * (s1 - s0) + (x - x0) * (x1 - x0)) / L, 0.12, 1.12); return Math.hypot(s0 + (s1 - s0) * u - s, x0 + (x1 - x0) * u - x) < 2.6; }; return boards.some(([s, x]) => near(s, x)) || (fin.visible && !indoors && [-9.4, 9.4].some((x) => near(track.goal, x))); },
+      blocked(s0, x0, s1, x1) { const L = (s1 - s0) ** 2 + (x1 - x0) ** 2, near = (s, x) => { const u = clamp(((s - s0) * (s1 - s0) + (x - x0) * (x1 - x0)) / L, 0.12, 1.12); return Math.hypot(s0 + (s1 - s0) * u - s, x0 + (x1 - x0) * u - x) < 2.6; }; return boards.some(([s, x]) => near(s, x)) || (fin.visible && [-9.4, 9.4].some((x) => near(track.goal, x))); },
       stopFlag(s, x, k, left) {              // planted right beside the car, and it turns to face whoever is looking
         write(stop, Math.floor(s).toLocaleString('en-GB') + ' m'); const px = x + (left ? 3.4 : 2.4), base = land(s + 1.6, px) - 0.1; stop.position.set(px, base - 6, -(s + 1.6)); stop.scale.setScalar(k || 1); stop.userData.y = base; stop.userData.v = 34; stop.visible = true; if (last.visible && Math.abs(last.position.z + s) < 5) last.visible = false; },
       grab(it) { pops.push({ x: it.x, y: it.y || 1.5, s: it.s, t: 0, big: it.t === 'big' }); },
@@ -436,29 +535,42 @@
         const a = it.x >= run.x ? 1 : -1, v = run.v, R = Math.random, g = ROOMS[run.room].g, y = it.gy || 0;
         if (it.model === 'crate') { for (let i = 0; i < 11; i++) bit({ model: 'splint', x: it.x + (R() - 0.5), y: y + 0.2 + R(), s: it.s + R() - 0.5, vx: (R() - 0.35) * a * 11, vy: 3 + R() * 9, vs: v * (0.45 + R() * 0.6), w: (R() - 0.5) * 26, ry: R() * 6, ax: R(), az: R() - 0.5, r: 0.04, drag: 0.55, k: 0.8 + R() * 0.7, g }); return; }
         if (it.room === HOUSE) { house.smash(it, run, bit, a, v, y, g); return; }
+        if (it.room === GARDEN) {
+          const m = it.model, toss = (n, k, q) => bit(Object.assign({ model: n, x: it.x + R() - 0.5, y: y + 0.3 + R() * 1.1, s: it.s + R() - 0.5, vx: (R() - 0.35) * a * 10, vy: 4 + R() * 8, vs: v * (0.4 + R() * 0.6), w: (R() - 0.5) * 24, ry: R() * 6, ax: R(), az: R() - 0.5, r: 0.1, up: 0.4, drag: 0.6, k, g }, q));
+          if (m === 'snowm') { for (let i = 0; i < 20; i++) toss('cubelet', 0.7 + R() * 1.1); toss('cone', 0.5, { vy: 13, ax: 1, w: 9 }); return; }
+          if (m === 'leafp') { for (let i = 0; i < 22; i++) toss(R() < 0.5 ? 'leafa' : 'leafb', 0.5 + R() * 0.6, { vy: 3 + R() * 7, vs: v * (0.3 + R() * 0.5), w: (R() - 0.5) * 9, g: 0.32, drag: 0.4, life: 2.6 + R() }); return; }
+          if (m === 'pot1' || m === 'pot2' || m === 'brick1') for (let i = 0; i < 9; i++) toss('chip', 1.3 + R() * 1.4);
+          if (m === 'carrot' || m === 'leek' || m === 'swede') for (let i = 0; i < 6; i++) toss('chip', 0.8 + R() * 0.8, { vy: 3 + R() * 5 });
+        }
         if (it.model === 'castle') return;                                  // sand: main.js throws a cloud of it
         if (it.model === 'tyres') { for (let i = 0; i < 5; i++) bit({ model: 'tyre', x: it.x + (R() - 0.5) * 0.7, y: y + 0.3 + i * 0.36, s: it.s, vx: a * (2 + R() * 9), vy: 4 + R() * 6, vs: v * (0.25 + R() * 0.5), w: 4 + R() * 9, ry: R() * 6, ax: R() < 0.6 ? 1 : 0.2, r: 0.25, up: 0.55, drag: 0.8, life: 4, g }); return; }
         if (it.model === 'bricks' || it.model === 'block') for (let i = 0; i < 7; i++) bit({ model: 'rock2', x: it.x + R() - 0.5, y: y + 0.4, s: it.s, vx: (R() - 0.3) * a * 10, vy: 3 + R() * 7, vs: v * (0.3 + R() * 0.6), w: 9, k: 0.10 + R() * 0.14, r: 0.05, drag: 0.5, g });
         const big = it.hl > 2 || hard; bit({ model: it.model, x: it.x, y, s: it.s + 0.4, ry: (it.turn - 0.5) * (it.hl > 2 ? 0.5 : 1.8), vx: a * (big ? 6 + R() * 3 : 4 + R() * 7), vy: big ? 3.4 + R() * 1.6 : 7 + R() * 6, vs: v * (big ? 0.35 : 0.8) + 2, w: big ? 1.2 + R() * 1.6 : 5 + R() * 9, ax: big ? 0.25 : 1, ay: big ? a * 1.3 : 0.4, az: big ? -a * 0.25 : a, r: 0, up: big ? 0.18 : 0.42, drag: big ? 0.5 : 0.7, life: 3.4, g });
       },
-      update(run, dt, cam) {
-        const s = run.s, t = U.uTime.value; track.ensure(s + VIEW + 80); const a = Math.floor((s - BACK) / CH), b = Math.floor((s + VIEW) / CH);
-        if (indoors) { if (k0 === null) { k0 = 0; for (const c of chunks) { c.k = null; c.m.visible = false; } for (const p of Object.values(props)) { p.begin(); p.end(); } shade.begin(); shade.end(); boards.length = 0; paintBoards(); pourAll(s); } if (Math.abs(s - poured) > 20) { poured = s; pourAll(s); } house.update(run, dt, cam); }
-        else if (a !== k0) {
-          k0 = a; while (chunks.length < b - a + 2) chunks.push(newChunk()); for (const c of chunks) if (c.k !== null && (c.k < a || c.k > b + 1)) c.k = null;
-          for (let k = a; k <= b + 1; k++) if (!chunks.some((c) => c.k === k)) fillChunk(chunks.find((c) => c.k === null), k); for (const c of chunks) c.m.visible = c.k !== null;
-          const all = () => Object.values(props); for (const p of all()) p.begin(); shade.begin(); boards.length = 0; const n0 = a + 1, n1 = a + 5;         // the near pieces first: only those throw shadows
-          for (let k = n0; k <= n1; k++) dress(k); for (const p of all()) p.mark(); for (let k = a; k <= b + 1; k++) if (k < n0 || k > n1) dress(k); for (const p of all()) p.end(); shade.end(); paintBoards(); pourAll(s);
+      update(run, dt, cam, eye) {
+        if (loose !== !!eye) { loose = !!eye; k0 = null; poured = -1e9; vis = 0; }
+        const s = eye ? eye.s : run.s, t = U.uTime.value; track.ensure(eye ? track.goal + 40 : s + VIEW + 80); let a = Math.floor((s - (eye ? 150 : BACK)) / CH), b = Math.floor((s + (eye ? 170 : VIEW)) / CH);
+        if (indoors) {      // the garden can be seen through the doors from the baking side of the room, and from the far end
+          const seen = eye || s > 1180 || (s > 380 && s < 700) || run.done; a = Math.max(a, FIRST); b = Math.max(b, seen ? FIRST + 4 : FIRST - 2); if (eye ? Math.hypot(eye.x - poured, eye.z - pouredZ) > 14 : Math.abs(s - poured) > 20) { poured = eye ? eye.x : s; pouredZ = eye ? eye.z : 0; pourAll(s, eye); } house.root.visible = s < DOOR + 420; house.update(run, dt, cam); plot.matrix.multiplyMatrices(LS.room, GOTO); plot.matrixWorldNeedsUpdate = true; TURNED.setFromMatrix4(plot.matrix); pour.matrix.copy(LS.room); pour.matrixWorldNeedsUpdate = true; if (U.uMuddy) U.uMuddy.value = lerp(0.2, 0.5, ease(DOOR - 20, DOOR + 60, s));
         }
-        for (let r = 1; r < rooms.length; r++) { const d = rooms[r].start - s, on = d < VIEW && d > -BACK; if (on) gate(r).visible = true; else if (gates[r]) gates[r].visible = false; }
+        const key = a * 1e4 + b;
+        if (key !== k0) {
+          k0 = key; while (chunks.length < b - a + 2) chunks.push(newChunk()); for (const c of chunks) if (c.k !== null && (c.k < a || c.k > b + 1)) c.k = null;
+          for (let k = a; k <= b + 1; k++) if (!chunks.some((c) => c.k === k)) fillChunk(chunks.find((c) => c.k === null), k); for (const c of chunks) c.m.visible = c.k !== null;
+          const all = () => Object.values(props); for (const p of all()) p.begin(); shade.begin(); boards.length = 0; const n0 = a + (eye ? 4 : 1), n1 = n0 + 4;         // the near pieces first: only those throw shadows
+          const top_ = b + 1, own_ = (k) => k <= top_ && (!indoors || k >= FIRST); for (let k = n0; k <= n1; k++) if (own_(k)) dress(k); for (const p of all()) p.mark(); for (let k = a; k <= top_; k++) if ((k < n0 || k > n1) && own_(k)) dress(k); for (const p of all()) p.end(); shade.end(); paintBoards(); pourAll(s, eye);
+        }
+        if (!indoors) for (let r = 1; r < rooms.length; r++) { const d = rooms[r].start - s, on = d < VIEW && d > -BACK; if (on) gate(r).visible = true; else if (gates[r]) gates[r].visible = false; }
         const bi = rooms.findIndex((q) => q.room === 2), B = bi < 0 ? Infinity : bi ? rooms[bi].start : -Infinity, B1 = bi >= 0 && rooms[bi + 1] ? rooms[bi + 1].start : Infinity; sea.visible = s > B - VIEW && s < B1 + BACK; if (sea.visible) sea.position.set(-238, -7.4, -Math.round(s / 5) * 5 - 130);
-        light(s); sky.position.copy(cam.position); skyU.uTurn.value = Math.atan(track.curveSlope(s)) / 6.2832; U.uSunV.value.copy(dir).transformDirection(cam.matrixWorldInverse);
-        const cz = -s - 12, gy = track.height(s); sun.target.position.set(0, gy * 0.8, cz); sun.position.copy(sun.target.position).addScaledVector(dir, 90);
+        light(s); sky.position.copy(cam.position); skyU.uTurn.value = (track.walk ? track.walk(eye ? 0 : s, WK)[2] : Math.atan(track.curveSlope(s))) / 6.2832; U.uSunV.value.copy(dir).transformDirection(cam.matrixWorldInverse);
+        const cz = -s - 12, gy = eye ? 0 : track.height(s); if (eye) sun.target.position.set(eye.x + eye.fx * 16, clamp(eye.y + eye.fy * 16, 0, 40), eye.z + eye.fz * 16); else sun.target.position.set(0, gy * 0.8, cz); sun.position.copy(sun.target.position).addScaledVector(dir, 90);
         if (fin.visible && Math.abs(track.goal - s) < VIEW) { const G = fin.userData; G.gust = Math.max(0, G.gust - dt * 0.36); G.up += ((G.gust > 0.04 ? 1 : 0.1) - G.up) * (1 - Math.exp(-dt * (G.gust > 0.04 ? 10 : 1.3))); hinge.rotation.x = G.up * 1.62; wave(G.f, 0.26 + G.gust * 0.5, t * (1 + G.gust * 0.4)); } if (best.visible) wave(best.userData.f, 0.30, t); if (last.visible) wave(last.userData.f, 0.26, t, true);
         if (stop.visible) { wave(stop.userData.f, 0.26, t, true); stop.rotation.y = Math.atan2(cam.position.x - stop.position.x, cam.position.z - stop.position.z) - 0.12; if (stop.position.y < stop.userData.y || stop.userData.v > 0) { stop.userData.v -= 70 * dt; stop.position.y += stop.userData.v * dt; if (stop.position.y < stop.userData.y && stop.userData.v < 0) { stop.position.y = stop.userData.y; stop.userData.v = 0; } } }
-        drawItems(run, dt, cam);
+        drawItems(run, dt, cam, eye);
       },
-      warm(r) { if (r === HOUSE) { if (LS.homeReady) for (const m of ['cube', 'can', 'bottle', 'mug', 'pud', 'globe', 'cracker', 'bauble', 'gonk1', 'sprout']) LS.model(m); return; } const n = [['shed', 'tin1', 'tin2', 'stack1', 'stack2', 'box1', 'box2', 'box3', 'heap1', 'heap2', 'hulk1', 'hulk2', 'tyrepile', 'tree1', 'tree2', 'pole', 'mast', 'crane', 'weeds', 'board', 'kick', 'mega', 'padbase', 'coin', 'bigcoin', 'splint', 'fuelcan', 'spare', 'gantry'], ['cliff1', 'cliff2', 'rock1', 'rock2', 'rock3'], ['groyne', 'ribs'], ['moonrock', 'crystal', 'spire', 'lander']][r]; for (const m of [...n, ...ROOMS[r].heavy.map((h) => h[0]), ...ROOMS[r].light.map((h) => h[0])]) LS.model(m); skyline(LOOK[r].line); },
+      warm(r) { if (r === HOUSE) return; const n = [['shed', 'tin1', 'tin2', 'stack1', 'stack2', 'box1', 'box2', 'box3', 'heap1', 'heap2', 'hulk1', 'hulk2', 'tyrepile', 'tree1', 'tree2', 'pole', 'mast', 'crane', 'weeds', 'board', 'kick', 'mega', 'padbase', 'coin', 'bigcoin', 'splint', 'fuelcan', 'spare', 'gantry'], ['cliff1', 'cliff2', 'rock1', 'rock2', 'rock3'], ['groyne', 'ribs'], ['moonrock', 'crystal', 'spire', 'lander']][r]; for (const m of [...n, ...ROOMS[r].heavy.map((h) => h[0]), ...ROOMS[r].light.map((h) => h[0])]) LS.model(m); skyline(LOOK[r].line); },
+      // Everything he can meet on the kitchen map, inside and out, so it can be unpacked a piece at a time while he looks at the start line.
+      stock: () => [...ROOMS[HOUSE].heavy, ...ROOMS[HOUSE].light, ...ROOMS[GARDEN].heavy, ...ROOMS[GARDEN].light].flatMap(([m]) => KINDS_OF[m] || [m]).concat('cubelet crackerh crackerh2 hat eggsh chip cone splint trayr dustpan board2 megag rampg fencep ggate grassa grassb leafa leafb clover sproutst cabbage gnomeg wcan spade trowel barrowg footb bbq gchair pot3 bushh bushd logp birdt canes shedg heron hosec bucketg bath stump hedgeh rock1 rock2 rock3 weeds'.split(' ')).filter((n, i, all) => LS.has(n) && all.indexOf(n) === i),
       shadowSize(n) { sun.castShadow = n > 0; if (n) { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } },
     };
     return api;

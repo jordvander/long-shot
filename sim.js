@@ -33,6 +33,7 @@
     flip: 7.4,                              // how fast he can spin in the air
     junk: 1,                                // how much there is to hit
     tire: 0.10,                             // extra drag for each second since the tank ran dry
+    hop: 14, soak: 0.5, ice: 0.32, lawn: 1.22, soil: 1.7,          // in the garden and the sink: how high a trampoline sends him, how much deep water holds him back, how much grip there is on ice, how heavy the going is on wet grass and dug earth
     cloth: 1.2, bag: 0.62,                  // indoors: how much the tablecloth drags, and how much of the slide the beanbag soaks up
   };
 
@@ -54,9 +55,24 @@
   }
 
   /* ---------- places ---------- */
-  // The kitchen is a map of its own: the family's, one metre to about every five centimetres of the real one. Off the hob, along the worktop,
-  // down onto the Christmas table, over the end of it into the beanbag, across the floor and out through the French doors.
-  const HOME = { back: -17, edge: 150, cloth: 155, tail: 252, floor: 282, end: 360, top: 18, table: 15, half: 15.5, wide: 17 };
+  // The kitchen is a map of its own: the family's, one metre to about every five centimetres of the real one. Off the hob, all the way round the
+  // room on the worktops, over a full sink and an open drawer, down onto the Christmas table, off the end of it into the beanbag, round again on the
+  // floor, back under the table, out through the French doors and down the garden to the gate. The longest road there is.
+  const HOME = { back: -17, edge: 742, cloth: 747, tail: 844, floor: 874, door: 1575, end: 6600, top: 18, table: 15, half: 15.5, wide: 17,
+    sink: [280, 284, 312, 328], bed: 14.2, water: 15.7, drawer: [560, 566, 606, 640], tray: 11, west: -46, north: -218, east: 311, south: 135 };
+  // Its road really turns: six square corners to the right, each 70 m long, tightening for 14 and letting go for 14.
+  // walk(s): where that is in the room and which way it points. [across, down the room, heading, which straight or -1 in a corner]. Heading 0 is the way he sets off.
+  const TURNS = [150, 420, 670, 890, 1110, 1250], TURN = 70, EASE = 14, TIGHT = Math.PI / 2 / (TURN - EASE);
+  const headed = (u) => (u <= 0 ? 0 : u < EASE ? (TIGHT * u * u) / (2 * EASE) : u < TURN - EASE ? TIGHT * (u - EASE / 2) : u < TURN ? Math.PI / 2 - (TIGHT * (TURN - u) * (TURN - u)) / (2 * EASE) : Math.PI / 2);
+  const ARC = (() => { const a = [[0, 0]]; let x = 0, z = 0; for (let i = 0; i < TURN * 4; i++) { for (let k = 0; k < 25; k++) { const h = headed((i + (k + 0.5) / 25) / 4); x += Math.sin(h) / 100; z += Math.cos(h) / 100; } a.push([x, z]); } return a; })();
+  const LEGS = (() => { const a = [{ s: -1e9, x: 0, z: 1e9, h: 0 }]; let x = 0, z = 0, at = 0, h = 0; for (const t of TURNS) { const c = Math.round(Math.cos(h)), n = Math.round(Math.sin(h)), [r, f] = ARC[TURN * 4]; x += n * (t - at); z -= c * (t - at); a.push({ s: t, x, z, h, turn: true }); x += c * r + n * f; z += n * r - c * f; h += Math.PI / 2; at = t + TURN; a.push({ s: at, x, z, h }); } a[0] = { s: 0, x: 0, z: 0, h: 0 }; return a; })();
+  function walk(s, out) {
+    let i = LEGS.length - 1; while (i > 0 && s < LEGS[i].s) i--; const L = LEGS[i], u = s - L.s, c = Math.cos(L.h), n = Math.sin(L.h); let r = 0, f = u; out[2] = L.h; out[3] = L.turn ? -1 : i;
+    if (L.turn) { const k = Math.min(ARC.length - 2, Math.floor(u * 4)), t = u * 4 - k; r = lerp(ARC[k][0], ARC[k + 1][0], t); f = lerp(ARC[k][1], ARC[k + 1][1], t); out[2] += headed(u); }
+    out[0] = L.x + c * r + n * f; out[1] = L.z + n * r - c * f; return out;
+  }
+  // How hard each corner throws him outwards: not as much as it really would.
+  const throwOf = (s) => { for (const t of TURNS) { const u = s - t; if (u > 0 && u < TURN) return 0.72 * TIGHT * Math.min(1, u / EASE, (TURN - u) / EASE); } return 0; };
 
   // heavy: [model, half width, half length, height]: hurts. light: the same, but he smashes through; a fifth number is how solid it is.
   const ROOMS = [
@@ -73,55 +89,76 @@
       heavy: [['moonrock', 1.35, 1.2, 1.9], ['rock3', 1.1, 0.9, 1.3], ['rock1', 1.2, 1.1, 1.05]],
       light: [['crate', 0.58, 0.58, 1.15], ['crystal', 0.5, 0.5, 1.6], ['drum', 0.68, 0.68, 2]] },
     { id: 'kitchen', name: 'The kitchen', start: Infinity, pay: 2.2, g: 1,
-      heavy: [['mug', 1.05, 0.95, 1.9], ['pud', 1.2, 1.2, 2.2], ['globe', 1.0, 1.0, 2.5], ['pillar', 0.85, 0.85, 2.9], ['gift1', 1.2, 0.95, 1.6], ['gift2', 1.15, 1.15, 2.1]],
-      light: [['cube', 0.58, 0.58, 1.15, 0.8], ['can', 0.66, 0.66, 2.9], ['bottle', 0.6, 0.6, 4.3], ['sprout', 0.42, 0.42, 0.8, 0.3], ['cracker', 2.7, 0.55, 1.05, 0.4], ['bauble', 0.7, 0.7, 1.45, 0.35], ['gonk', 0.95, 0.8, 3.3, 0.6], ['shaker', 0.55, 0.55, 2.5, 0.6], ['applex', 0.65, 0.65, 1.3, 0.5]] },
+      heavy: [['mug', 1.05, 0.95, 1.9], ['pud', 1.2, 1.2, 2.2], ['globe', 1.0, 1.0, 2.5], ['pillar', 0.85, 0.85, 2.9], ['gift1', 1.2, 0.95, 1.6], ['gift2', 1.15, 1.15, 2.1],
+        ['milkpan', 1.6, 1.6, 2.1], ['slipper', 1.0, 2.7, 2.0], ['trainer', 1.05, 2.9, 2.6], ['jar', 1.0, 1.0, 2.8], ['tinm', 1.1, 1.1, 2.6]],
+      light: [['cube', 0.58, 0.58, 1.15, 0.8], ['can', 0.66, 0.66, 2.9], ['bottle', 0.6, 0.6, 4.3], ['sprout', 0.42, 0.42, 0.8, 0.3], ['cracker', 2.7, 0.55, 1.05, 0.4], ['bauble', 0.7, 0.7, 1.45, 0.35], ['gonk', 0.95, 0.8, 3.3, 0.6], ['shaker', 0.55, 0.55, 2.5, 0.6], ['applex', 0.65, 0.65, 1.3, 0.5],
+        ['abc', 0.65, 0.65, 1.3, 0.7], ['egg', 0.48, 0.48, 1.2, 0.3], ['satsuma', 0.68, 0.68, 1.1, 0.4], ['mincep', 0.8, 0.8, 0.7, 0.4]] },
+    { id: 'garden', name: 'The garden', start: Infinity, pay: 1.8, g: 1,
+      heavy: [['pot1', 1.15, 1.15, 2.2], ['pot2', 1.15, 1.15, 2.4], ['snail', 1.0, 1.5, 2.0], ['toadst', 1.15, 1.0, 2.5], ['solar', 0.75, 0.75, 4.4], ['swede', 1.1, 1.1, 2.3], ['carrot', 0.75, 0.75, 3.2], ['brick1', 1.05, 2.15, 1.3], ['stone1', 1.2, 1.0, 1.2], ['leek', 0.6, 0.6, 4.2]],
+      light: [['tball', 0.68, 0.68, 1.35, 0.3], ['fircone', 0.75, 0.75, 1.7, 0.4], ['daisy', 0.6, 0.6, 2.2, 0.2], ['snowm', 0.95, 0.95, 3.2, 0.7], ['leafp', 1.4, 1.2, 1.3, 0.3], ['fatball', 0.7, 0.7, 1.4, 0.4], ['conker', 0.75, 0.75, 1.2, 0.4]] },
   ];
-  const HOUSE = 4;                          // where the kitchen is in that list
+  const HOUSE = 4, GARDEN = 5;              // where the kitchen and the garden are in that list
+  // The garden, a stretch at a time: how far past the doors it starts, what is underfoot, and what comes, in order.
+  const BEDS = [
+    { at: 0, floor: 'slabs', plan: ['open', 'ramp', 'gate', 'rollers', 'pads', 'scatter', 'leap'], heavy: [0, 1, 7, 4], light: [0, 4, 5] },
+    { at: 640, floor: 'lawn', plan: ['hill', 'tramp', 'mud', 'mega', 'scatter', 'leap', 'slick', 'rollers'], heavy: [2, 3, 8, 4], light: [0, 2, 3, 4, 6] },
+    { at: 1700, floor: 'ice', plan: ['slick', 'mud', 'leap', 'slick', 'gate', 'mud', 'ramp'], heavy: [8, 4, 2], light: [3, 1, 4] },
+    { at: 2350, floor: 'soil', plan: ['rollers', 'gate', 'mud', 'ramp', 'hill', 'mud', 'scatter', 'leap', 'gate', 'dip'], heavy: [5, 6, 9, 8, 0], light: [4, 1, 5, 6] },
+    { at: 3450, floor: 'lawn', plan: ['tramp', 'mega', 'slick', 'hill', 'leap', 'gate', 'mud', 'tramp', 'scatter', 'rollers', 'mega'], heavy: [2, 3, 7, 0, 1, 4], light: [0, 2, 3, 4, 5, 6] },
+  ], bedOf = (s) => { let i = 0; while (i + 1 < BEDS.length && s >= HOME.door + BEDS[i + 1].at) i++; return i; };
 
   /* ---------- maps ---------- */
   // The long road: the four places one after another, no end. Levels: one place, one land that never changes, a finish line.
   // land: which land. plan: what comes, in order. way: how the road bends. hard: how much is in the way, 0 to 1.
   // Then: 1 if it ends on a big jump over the line, and how heavy the going is (deep moon dust, soft sand).
   const LEVELS = [
-    ['Out of the yard',   0,  140, ['start', 'kick']],
-    ['Scrap Alley',       0,  250, ['start', 'scatter', 'kick']],
-    ['The crusher run',   0,  400, ['start', 'leap'], 1],
-    ['Into the quarry',   1,  580, ['start', 'pads', 'ramp', 'dip']],
-    ['Gravel Hill',       1,  640, ['start', 'hill', 'pads', 'leap', 'kick']],
-    ['Dynamite Road',     1,  960, ['start', 'mega', 'mud', 'leap', 'hill'], 1],
-    ['Down to the sea',   2, 1250, ['start', 'rollers', 'ramp', 'gate', 'leap', 'pads', 'hill', 'mega', 'scatter', 'slick']],
-    ["Wreckers' Bay",     2, 1700, ['start', 'mega', 'rollers', 'stack', 'leap', 'hill', 'mud', 'ramp', 'gate', 'pads', 'dip', 'scatter']],
-    ['High tide',         2, 2300, ['start', 'hill', 'mega', 'slick', 'leap', 'rollers', 'scatter', 'ramp', 'gate', 'mega', 'dip'], 1],
-    ['Lift-off',          3, 2900, ['start', 'mega', 'ramp', 'leap', 'gate', 'hill', 'pads', 'mega', 'stack', 'rollers'], 0, 4.6],
-    ['Crater country',    3, 3400, ['start', 'leap', 'mega', 'dip', 'ramp', 'scatter', 'hill', 'slick', 'mega', 'gate', 'rollers'], 0, 5.4],
-    ['The dark side',     3, 3900, ['start', 'mega', 'leap', 'gate', 'hill', 'mega', 'scatter', 'ramp', 'pads', 'stack', 'dip', 'rollers'], 1, 5.2],
+    ['Out of the yard',   0, 260, ['start', 'kick']],
+    ['Scrap Alley',       0, 480, ['start', 'scatter', 'kick']],
+    ['The crusher run',   0, 750, ['start', 'leap'], 1],
+    ['Into the quarry',   1, 1100, ['start', 'pads', 'ramp', 'dip']],
+    ['Gravel Hill',       1, 1450, ['start', 'hill', 'pads', 'leap', 'kick']],
+    ['Dynamite Road',     1, 1900, ['start', 'mega', 'mud', 'leap', 'hill'], 1],
+    ['Down to the sea',   2, 2300, ['start', 'rollers', 'ramp', 'gate', 'leap', 'pads', 'hill', 'mega', 'scatter', 'slick']],
+    ["Wreckers' Bay",     2, 2700, ['start', 'mega', 'rollers', 'stack', 'leap', 'hill', 'mud', 'ramp', 'gate', 'pads', 'dip', 'scatter']],
+    ['High tide',         2, 3200, ['start', 'hill', 'mega', 'slick', 'leap', 'rollers', 'scatter', 'ramp', 'gate', 'mega', 'dip'], 1],
+    ['Lift-off',          3, 3300, ['start', 'mega', 'ramp', 'leap', 'gate', 'hill', 'pads', 'mega', 'stack', 'rollers'], 0, 4.3],
+    ['Crater country',    3, 3800, ['start', 'leap', 'mega', 'dip', 'ramp', 'scatter', 'hill', 'slick', 'mega', 'gate', 'rollers'], 0, 4.8],
+    ['The dark side',     3, 4300, ['start', 'mega', 'leap', 'gate', 'hill', 'mega', 'scatter', 'ramp', 'pads', 'stack', 'dip', 'rollers'], 1, 5.2],
   ];
   const KINDS = ['ramp', 'leap', 'gate', 'hill', 'mega', 'scatter', 'pads', 'slick', 'rollers', 'stack', 'dip', 'mud'];
   const ROAD = { id: 'road', name: 'The long road', rooms: [0, 1, 2, 3].map((r) => ({ room: r, start: ROOMS[r].start })), end: 0, land: 41 };
-  // Then two dozen more, round the four places again. The car has every part there is by then, so each is as long as about one good go in five can reach
-  // (worked out by ../test2/ends.js). name, how long, coins for the star. After these it goes round the same two dozen.
+  // Then two dozen more, round the four places twice again, three to a place, so there is always a next place to get to. The car has every part there is by then,
+  // so the air is set thick enough on each that about one fair go in five gets over (../test2/tune.js with DRAG and ENDS). name, how long, coins for the star, how thick the air is.
+  // After these it goes round the same two dozen.
   const MORE = [
-    ['Back to the yard', 2800, 170], ['Hard hats on', 3300, 165], ['Sand everywhere', 3350, 180], ['One small step', 4375, 105],
-    ['Mind the dog', 4125, 150], ['Falling rocks', 5125, 175], ['Donkey rides', 4200, 160], ['No air up here', 5550, 115],
-    ['Cash only', 3975, 150], ['The big hole', 4300, 165], ['Kiss me quick', 4150, 155], ['Moon dust', 5300, 140],
-    ['Spares or repair', 4075, 175], ['Loose chippings', 4525, 180], ['Low water', 4650, 165], ['No signal', 6100, 115],
-    ['No refunds', 4225, 155], ['Rock bottom', 4750, 155], ['Shipwreck mile', 5050, 155], ['Splashdown', 5525, 120],
-    ['Skip Lane', 4775, 170], ['The last blast', 4650, 135], ['Bucket and spade', 4550, 130], ['Long way home', 5375, 100],
+    ['Back to the yard', 4400, 300, 1.84], ['Mind the dog', 4500, 285, 1.77], ['Cash only', 4600, 290, 1.91],
+    ['Hard hats on', 4700, 305, 1.78], ['Falling rocks', 4800, 290, 2.3], ['The big hole', 4900, 280, 2.24],
+    ['Sand everywhere', 5000, 265, 2.29], ['Donkey rides', 5100, 245, 1.72], ['Kiss me quick', 5200, 250, 2.0],
+    ['One small step', 5300, 180, 4.85], ['No air up here', 5400, 143, 5.7], ['Moon dust', 5500, 165, 5.6],
+    ['Spares or repair', 5550, 220, 2.72], ['No refunds', 5600, 200, 2.57], ['Skip Lane', 5650, 185, 2.74],
+    ['Loose chippings', 5700, 205, 3.22], ['Rock bottom', 5750, 215, 2.77], ['The last blast', 5800, 175, 2.65],
+    ['Low water', 5850, 155, 2.52], ['Shipwreck mile', 5900, 185, 2.7], ['Bucket and spade', 5950, 185, 2.97],
+    ['No signal', 6000, 125, 6.1], ['Splashdown', 6050, 145, 6.1], ['Long way home', 6100, 130, 5.5],
   ];
+  const TRIO = 3, placeOf = (n) => Math.floor((n - 1) / TRIO) % 4, leftHere = (n) => TRIO - 1 - ((n - 1) % TRIO);      // which place a level is in, and how many more there are after it before the next place
+  // On the levels a boost comes round every so many metres and fuel more often than on the long road, so a go lasts.
+  // They are long, so what lies about on them is worth less in the later places than it is out on the long road. Otherwise he would own every part by level fifteen.
+  const PADS = [44, 60, 100, 230, 160, 99, 160, 140, 230, 60, 74, 71, 120], CANS = 0.5, PAYS = [1, 1.1, 1.25, 1.45];
+  const payOf = (map, room) => (map.pays ? map.pays[room] : ROOMS[room].pay);
   // Stuck on one? From the sixth go at it a wind gets up behind him, and it builds until he is over.
   const windFor = (tries) => clamp(((tries | 0) - 4) * 0.06, 0, 0.6);
   function level(n, tries) {                // n from 1
-    const L = LEVELS[n - 1], more = L ? 0 : (n - LEVELS.length - 1) % MORE.length, room = L ? L[1] : more % 4, m = MORE[more], q = L ? n : LEVELS.length + 1 + more, rr = rng(q * 131 + 7), wind = windFor(tries);
+    const L = LEVELS[n - 1], more = L ? 0 : (n - LEVELS.length - 1) % MORE.length, room = placeOf(n), m = MORE[more], q = L ? n : LEVELS.length + 1 + more, rr = rng(q * 131 + 7), wind = windFor(tries);
     const plan = L ? L[3] : ['start'].concat(KINDS.map((k) => [rr(), k]).sort((a, b) => a[0] - b[0]).map((k) => k[1]));
-    return { id: 'level', n, name: L ? L[0] : m[0], rooms: [{ room, start: 0 }], end: L ? L[2] : m[1], land: 100 + q * 17, plan, finale: L ? !!L[4] : q % 3 === 0, wind, drag: ((L ? L[5] : [3.9, 3.1, 3.6, 6][room] + (more > 3 ? 0.4 : 0)) || 1) * (1 - wind), hard: clamp((q - 2) / 12, 0, 1), way: { k: clamp(0.35 + q * 0.09, 0, 1.1), p1: q * 1.9, p2: q * 2.7, from: 40, to: 190 } };
+    return { id: 'level', n, name: L ? L[0] : m[0], rooms: [{ room, start: 0 }], end: L ? L[2] : m[1], land: 100 + q * 17, plan, finale: L ? !!L[4] : q % 3 === 0, wind, drag: ((L ? L[5] : m[3]) || 1) * (1 - wind), hard: clamp((q - 2) / 12, 0, 1), way: { k: clamp(0.35 + q * 0.09, 0, 1.1), p1: q * 1.9, p2: q * 2.7, from: 40, to: 190 }, give: { pad: PADS[Math.min(q, PADS.length) - 1], can: CANS }, pays: PAYS };
   }
-  const kitchen = (round) => ({ id: 'kitchen', n: round || 1, name: 'The kitchen', rooms: [{ room: HOUSE, start: 0 }], end: HOME.end, land: 9, hard: clamp(((round || 1) - 1) / 5, 0, 1), way: { k: 0 } });
+  const kitchen = (round) => ({ id: 'kitchen', n: round || 1, name: 'The kitchen', rooms: [{ room: HOUSE, start: 0 }, { room: GARDEN, start: HOME.door }], end: HOME.end, land: 9, finale: true, hard: clamp(((round || 1) - 1) / 5, 0, 1), way: { k: 1.0, p1: 0.9, p2: 3.3, from: HOME.door + 70, to: HOME.door + 260 }, give: { pad: 200, can: 0.85, grow: 0 } });
   // The prize for crossing the line the first time, and what it is worth to do it again.
-  const prize = (map, again) => { const k = map.id === 'kitchen' ? 900 + 500 * Math.min(12, map.n) : 40 + Math.pow(map.end / 100, 2.05) * 17, v = again ? k * 0.12 : k, step = v < 200 ? 5 : v < 2000 ? 50 : v < 20000 ? 100 : 500; return Math.round(v / step) * step; };
+  const prize = (map, again) => { const k = map.id === 'kitchen' ? 25000 + 5000 * Math.min(12, map.n) : 40 + Math.pow(map.end / 165, 2.05) * 17, v = again ? k * 0.12 : k, step = v < 200 ? 5 : v < 2000 ? 50 : v < 20000 ? 100 : 500; return Math.round(v / step) * step; };
   // Three stars a level: over the line, enough coins on the way, and nothing hit hard. As bits: 1, 2 and 4.
   // The coin counts are a bit under what a fair driver picked up on each one (../test2/tune.js with STARS=1).
-  const WANT = [15, 25, 30, 50, 60, 70, 85, 115, 175, 90, 90, 100], wantCoins = (map) => (map.id === 'kitchen' ? 60 : WANT[map.n - 1] || MORE[(map.n - LEVELS.length - 1) % MORE.length][2]);
-  const mayHit = (map) => (map.end < 900 ? 0 : Math.round(map.end / 800)), hitsOf = (run) => run.knocks + run.crashes - run.overs;      // a long road forgives a knock or two
+  const WANT = [27, 50, 52, 110, 140, 119, 160, 180, 225, 125, 133, 142], wantCoins = (map) => (map.id === 'kitchen' ? 380 : WANT[map.n - 1] || MORE[(map.n - LEVELS.length - 1) % MORE.length][2]);
+  const MAY = [0, 1, 0, 1, 2, 2, 5, 7, 8, 4, 9, 9, 12, 12, 12], mayHit = (map) => (map.id === 'kitchen' ? 0 : MAY[map.n - 1] !== undefined ? MAY[map.n - 1] : Math.round(map.end / 800)), hitsOf = (run) => run.knocks + run.crashes - run.overs;      // a long road forgives a knock or two
   const starsOf = (run) => (run.won ? 1 | (run.got >= wantCoins(run.track.map) ? 2 : 0) | (hitsOf(run) <= mayHit(run.track.map) ? 4 : 0) : 0);
   const pickMap = (o, tries) => (!o || o.k === 'road' ? ROAD : o.k === 'kitchen' ? kitchen(o.n) : level(o.n || 1, tries));
 
@@ -190,11 +227,11 @@
   const rise = (t) => t * t * (1.6 - 0.6 * t);
 
   function makeTrack(o) {                    // {seed: this run's coins and junk, st: this car's numbers, map: which one}
-    const st = o.st || stats({}), map = o.map || ROAD, home = map.id === 'kitchen', R = rng(o.land === undefined ? map.land : o.land), Q = rng(o.seed), { way, curve, curveSlope, bendOf, bankOf } = bends(map.way);
+    const st = o.st || stats({}), map = o.map || ROAD, home = map.id === 'kitchen', R = rng(o.land === undefined ? map.land : o.land), Q = rng(o.seed), { way, curve, curveSlope, bendOf: sway, bankOf } = bends(map.way), bendOf = home ? (s) => (s < HOME.door ? throwOf(s) : sway(s)) : sway;
     const rooms = map.rooms, slotAt = (s) => { let i = 0; while (i + 1 < rooms.length && s >= rooms[i + 1].start) i++; return i; }, roomAt = (s) => rooms[slotAt(s)].room;
     const pick = (a, r) => a[((r || Q)() * a.length) | 0], between = (a, b, r) => a + (r || Q)() * (b - a);
     const segs = [], ramps = [], items = [];
-    let cur = 0, id = 1, zone = -1, turn = 0, sinceBat = 0, sinceRkt = 0;
+    let cur = 0, id = 1, zone = -1, turn = 0, sinceBat = 0, sinceRkt = 0, sincePad = 0; const give = map.give, gapBat = K.batGap * (give ? give.can : 1), growBat = K.batGrow * (give ? give.can : 1) * (give && give.grow !== undefined ? give.grow : 1);
 
     // Roughly how fast this car will be going by then. Used to hang the coins where he will actually fly.
     const dec = st.roll * G + 1.2;
@@ -208,10 +245,10 @@
         else if (s >= g.b) lo = m + 1;
         else { const t = (s - g.a) / (g.b - g.a); h = g.ha + (g.hb - g.ha) * t * t * (3 - 2 * t); break; }
       }
-      if (home) return h; const k = ease(30, 160, s);            // long lazy swells under everything
+      if (home && s < HOME.door + 20) return h; const k = home ? ease(HOME.door + 20, HOME.door + 160, s) : ease(30, 160, s);            // long lazy swells under everything
       return h + k * (0.85 * Math.sin(s * 0.031 + 1.1) + 0.45 * Math.sin(s * 0.074 + 0.4));
     }
-    const across = (s, x) => { if (home) return 0; const a = Math.abs(x) - FLAT, b = bankOf(s); return (a > 0 ? 0.125 * a * a : 0) - x * b; };      // indoors is flat: no banks
+    const across = (s, x) => { if (home && s < HOME.door + 4) return 0; const a = Math.abs(x) - FLAT, b = bankOf(s); return ((a > 0 ? 0.125 * a * a : 0) - x * b) * (home ? ease(HOME.door + 4, HOME.door + 44, s) : 1); };      // indoors is flat: no banks
     function rampAt(s) {
       let lo = 0, hi = ramps.length - 1;
       while (lo <= hi) { const m = (lo + hi) >> 1, r = ramps[m]; if (s < r.s) hi = m - 1; else if (s >= r.s + r.len) lo = m + 1; else return r; }
@@ -229,7 +266,7 @@
     /* ----- filling it in ----- */
     const put = (t, s, x, more) => { const it = Object.assign({ id: id++, t, s, x }, more); items.push(it); return it; };
     const thing = (kind, s, x, n) => {
-      const room = roomAt(s), list = ROOMS[room][kind], d = n === undefined ? pick(list) : list[n % list.length];
+      const room = roomAt(s), list = ROOMS[room][kind], own = room === GARDEN ? BEDS[bedOf(s)][kind] : null, d = own ? list[n === undefined ? pick(own) : own[n % own.length]] : n === undefined ? pick(list) : list[n % list.length];
       return put(kind, s, clamp(x, -FLAT - 1.6 + d[1], FLAT + 1.6 - d[1]), { model: d[0], hw: d[1], hl: d[2], h: d[3], solid: d[4] || 1, room, turn: Q() });
     };
     // Coins lie where they fell: loose handfuls, never a line.
@@ -266,7 +303,7 @@
       ['rollers', 'ramp', 'gate', 'leap', 'pads', 'hill', 'mega', 'scatter', 'ramp', 'slick', 'rollers', 'hill', 'ramp', 'mud', 'mega'],
       ['ramp', 'scatter', 'leap', 'gate', 'hill', 'mega', 'pads', 'ramp', 'slick', 'leap', 'stack', 'rollers', 'ramp', 'dip', 'mega', 'open'],
     ];
-    const LEN = { start: 50, kick: 78, leap: 140, open: 74, scatter: 70, ramp: 130, hill: 150, rollers: 120, mud: 100, stack: 84, gate: 96, pads: 104, mega: 250, slick: 80, dip: 110 };
+    const LEN = { start: 50, kick: 78, leap: 140, open: 74, scatter: 70, ramp: 130, hill: 150, rollers: 120, mud: 100, stack: 84, gate: 96, pads: 104, mega: 250, slick: 80, dip: 110, tramp: 130 };
     const SECT = {
       start(s) { for (let i = 0; i < 9; i++) coin(between(5, 46), between(-5, 5)); junk(s + between(28, 44), pick([-1, 1]) * between(3, 5.5), Q() < 0.4); },
       leap(s, hard, r) {                     // off a ramp and out over a drop
@@ -320,66 +357,88 @@
       gate(s, hard) {                        // a wall with one way through
         for (const at of [s + 26, s + 68]) { const gap = between(-4, 4); for (let x = -6.4; x <= 6.4; x += 2.6) if (Math.abs(x - gap) > 2.9 - hard * 0.25) thing('heavy', at + between(-1, 1), x); handful(at, gap, 3, 0.9, 4); }
       },
+      tramp(s) {                             // two in a row, sunk in the lawn: up he goes
+        let x = between(-3, 3); for (const at of [s + 22, s + 74]) { put('tramp', at, x, { hw: 3.4, hl: 3.4 }); const g = G * st.float, vy = K.hop, v = clamp(paceAt(at), 16, 60), T = (2 * vy) / g; for (let i = 0; i < 11; i++) { const t = T * between(0.14, 0.9); coin(at + v * t, x + between(-2.6, 2.6), height(at + v * t) + Math.max(1, vy * t - 0.5 * g * t * t + REST + between(-0.8, 1)), i === 0); } junk(at + between(10, 20), x + between(-2, 2), true); x = clamp(-x + between(-2, 2), -4.4, 4.4); }
+      },
       pads(s) { let x = between(-3.5, 3.5); for (let i = 0; i < 3; i++) { put('pad', s + 14 + i * 30, x, { hw: 1.8, hl: 3 }); const nx = clamp(x + pick([-1, 1]) * between(2.5, 5), -4.2, 4.2); handful(s + 29 + i * 30, (x + nx) / 2, 4, 1.8, 5); x = nx; } },
     };
 
-    // The whole kitchen at once. Every round there is more on the worktop to get past, and more to smash.
+    // The whole kitchen at once. Every round there is more to get past, and more to smash.
     function indoors() {
-      const n = map.n, more = map.hard, L = ROOMS[HOUSE], lay = (name, z, x) => { let i = L.heavy.findIndex((d) => d[0] === name); if (i < 0) return thing('light', z, x, L.light.findIndex((d) => d[0] === name)); return roomy(z, clamp(x, -6.5, 6.5), 1.35, 1.35) ? thing('heavy', z, x, i) : null; };
-      const flight = (z0, x, drop, vy, k, wide) => { const g = G * st.float, v = clamp(paceAt(z0), 13, 40), T = (vy + Math.sqrt(vy * vy + 2 * g * drop)) / g, y0 = height(z0 - 0.5); for (let i = 0; i < k; i++) { const t = T * between(0.12, 0.92), z = z0 + v * t; if (z < HOME.end - 6) coin(z, x + between(-wide, wide), Math.max(height(z) + 0.95, y0 + vy * t - 0.5 * g * t * t + REST + 0.6 + between(-0.7, 0.9)), i === 0); } };
-      const board = (at, x) => { const len = 12, hgt = 3.2; ramps.push({ s: at, len, hgt, x, hw: 2.3 }); put('ramp', at, x, { len, hgt, hw: 2.3, board: true }); flight(at + len, x, hgt, paceAt(at + len) * 0.35, 10, 2.6); lay('mug', at + between(2, 9), x > 0 ? x - 4.6 : x + 4.6); return at + len; };
-      segs.push({ a: -60, b: HOME.edge, ha: HOME.top, hb: HOME.top }, { a: HOME.edge, b: HOME.cloth, ha: HOME.top, hb: HOME.table }, { a: HOME.cloth, b: HOME.tail, ha: HOME.table, hb: HOME.table }, { a: HOME.tail, b: HOME.floor, ha: HOME.table, hb: 0 });
-      // the worktop, with somebody's chopping board for a ramp
-      const side0 = n % 2 ? 1 : -1, lip = board(66, 3.4 * side0), pile = (z, x) => { for (const [a, b] of [[0, -0.62], [0, 0.62], [1.3, 0]]) lay('cube', z + a, x + b); }, spill = (z, x, k) => { for (let i = 0; i < k; i++) lay('sprout', z + between(-1.8, 1.8), x + between(-2, 2)); };
-      for (let i = 0; i < 10; i++) coin(between(5, 60), between(-6, 6)); handful(57, 2 * side0, 4, 2, 5); loose(96, HOME.edge - 4, 7);
+      const n = map.n, more = map.hard, L = ROOMS[HOUSE], sg = n % 2 ? 1 : -1, lay = (name, z, x) => { let i = L.heavy.findIndex((d) => d[0] === name); if (i < 0) return thing('light', z, x, L.light.findIndex((d) => d[0] === name)); return roomy(z, clamp(x, -6.5, 6.5), 1.35, 1.35) ? thing('heavy', z, x, i) : null; };
+      const flight = (z0, x, drop, vy, k, wide) => { const g = G * st.float, v = clamp(paceAt(z0), 13, 34), T = Math.min(2.4, (vy + Math.sqrt(vy * vy + 2 * g * drop)) / g), y0 = height(z0 - 0.5); for (let i = 0; i < k; i++) { const t = T * between(0.12, 0.92), z = z0 + v * t; coin(z, x + between(-wide, wide), Math.max(height(z) + 0.95, y0 + vy * t - 0.5 * g * t * t + REST + 0.6 + between(-0.7, 0.9)), i === 0); } };
+      const lipped = (at, x, len, hgt, hw, how, k) => { ramps.push({ s: at, len, hgt, x, hw }); put('ramp', at, x, Object.assign({ len, hgt, hw }, how)); const v = clamp(paceAt(at + len), 13, 34); flight(at + len, x, hgt, v * ((hgt / len) * 1.4) * 0.92, k, hw > 3 ? 4 : 2.6); return at + len; };
+      const board = (at, x) => { const l = lipped(at, x, 12, 3.2, 2.3, { board: true }, 10); lay('mug', at + between(2, 9), x > 0 ? x - 4.6 : x + 4.6); return l; }, pan = (at, x) => lipped(at, x, 12, 3.2, 2.3, { pan: true }, 10), tray = (at, x) => lipped(at, x, 24, 7, 4.2, { mega: true, tray: true }, 20);
+      const pad = (z, x) => put('pad', z, x, { hw: 1.8, hl: 3 }), soap = (z, x, k) => put('oil', z, x, { hw: between(1.8, 2.5) * (k || 1), hl: between(2.2, 3.2) * (k || 1), turn: Q(), soap: true }), can = (z, x) => put('fuel', z, x), mess = (z, x, w, l, what) => put('mud', z, x, { hw: w, hl: l, turn: Q(), [what || 'gravy']: true });
+      const pile = (z, x, what) => { for (const [a, b] of [[0, -0.66], [0, 0.66], [1.35, 0]]) lay(what || 'cube', z + a, x + b); }, spill = (z, x, k, what) => { for (let i = 0; i < k; i++) lay(what || 'sprout', z + between(-1.8, 1.8), x + between(-2, 2)); };
+      const weave = (z0, z1, list, step_, k) => { let d = Q() < 0.5 ? -1 : 1; for (let z = z0; z < z1; z += step_) { if (Q() < 0.9) lay(pick(list), z + between(-2, 2), d * between(1, 5.4)); if (Q() < 0.35 + more * 0.5) lay(pick(list), z + between(-2, 2), -d * between(4, 6.5)); handful(z, -d * between(1.6, 4.4), k || 2, 1.6, 3); d = -d; } };
+      const row = (z, list, gap) => { for (let x = -6.6; x <= 6.6; x += 2.2) if (Math.abs(x - gap) > 2.7) lay(pick(list), z + between(-0.6, 0.6), x); handful(z, gap, 3, 0.9, 4); };      // right across, with one way through
+      { const [a, b, c, d] = HOME.sink, [e, f, g_, h] = HOME.drawer, W = HOME.top, B = HOME.table; segs.push({ a: -60, b: a, ha: W, hb: W }, { a, b, ha: W, hb: HOME.bed }, { a: b, b: c, ha: HOME.bed, hb: HOME.bed }, { a: c, b: d, ha: HOME.bed, hb: W }, { a: d, b: e, ha: W, hb: W }, { a: e, b: f, ha: W, hb: HOME.tray }, { a: f, b: g_, ha: HOME.tray, hb: HOME.tray }, { a: g_, b: h, ha: HOME.tray, hb: W }, { a: h, b: HOME.edge, ha: W, hb: W }, { a: HOME.edge, b: HOME.cloth, ha: W, hb: B }, { a: HOME.cloth, b: HOME.tail, ha: B, hb: B }, { a: HOME.tail, b: HOME.floor, ha: B, hb: 0 }); }
+      // the first worktop, with somebody's chopping board for a ramp
+      const lip = board(66, 3.4 * sg); for (let i = 0; i < 10; i++) coin(between(5, 60), between(-6, 6)); handful(57, 2 * sg, 4, 2, 5); loose(96, 146, 7);
       { const k = pick([-1, 1]), z = between(24, 34); if (Q() < 0.5) pile(z, k * 3.6); else lay('can', z, k * between(2.4, 5)); lay('applex', between(38, 50), -k * between(1, 5)); }
-      lay(pick(['cube', 'can', 'bottle']), between(50, 62), -side0 * between(2.5, 6)); lay('bottle', between(90, 98), between(-6, 6)); lay('can', between(116, 126), between(-6, 6)); if (Q() < 0.5 + more) lay('pillar', lip + between(12, 24), 3.4 * side0 + between(-1, 1));
-      if (Q() < 0.8) put('oil', between(100, 112), -side0 * between(1.6, 5), { hw: between(1.6, 2.3), hl: between(2, 2.8), turn: Q(), soap: true }); put('pad', 122, between(-2, 2), { hw: 1.8, hl: 3 });
-      lay(pick(['mug', 'globe']), between(128, 142), between(-5, 5)); for (let i = 0; i < Math.round(more * 7); i++) lay(pick(['mug', 'can', 'bottle', 'cube', 'pillar', 'applex']), between(18, 144), between(-6, 6));
+      lay(pick(['cube', 'can', 'bottle']), between(50, 62), -sg * between(2.5, 6)); lay('bottle', between(90, 98), between(-6, 6)); lay('can', between(116, 126), between(-6, 6)); if (Q() < 0.5 + more) lay('pillar', lip + between(12, 24), 3.4 * sg + between(-1, 1));
+      if (Q() < 0.8) soap(between(100, 112), -sg * between(1.6, 5), 0.9); pad(122, between(-2, 2)); lay(pick(['mug', 'globe']), between(128, 142), between(-5, 5)); for (let i = 0; i < Math.round(more * 7); i++) lay(pick(['mug', 'can', 'bottle', 'cube', 'pillar', 'applex']), between(18, 144), between(-6, 6));
+      // round the first corner, on washing-up liquid, and along to the sink
+      soap(between(172, 182), between(-1, 3)); soap(between(194, 204), between(-3, 1)); loose(156, 218, 6); handful(186, 4.6, 5, 1.6, 9); lay('jar', between(160, 168), between(-5, 0)); pad(227, between(-2, 2)); weave(238, 262, ['mug', 'milkpan', 'jar', 'tinm'], 12);
+      tray(256, 0); mess((HOME.sink[1] + HOME.sink[2]) / 2, 0, 11, (HOME.sink[2] - HOME.sink[1]) / 2, 'pool'); handful(298, 0, 5, 4, 8); can(303, sg * 5.5); if (Q() < 0.5) lay('bottle', 296, -sg * 4);
+      loose(330, 416, 9); weave(336, 412, ['milkpan', 'mug', 'jar', 'tinm', 'can'], 19); spill(352, between(-4, 4), 4, 'egg'); pad(371, -sg * between(1.5, 4)); soap(between(386, 398), between(-4, 4));
+      // the second corner is all flour, then the baking, and somebody has left the drawer open
+      mess(442, -4.6, 3.6, 7, 'flour'); mess(464, 3.6, 3.2, 6, 'flour'); handful(452, 4.8, 5, 1.6, 6); handful(470, -4.4, 4, 1.6, 5); lay('mincep', between(476, 486), between(-5, 5)); pad(495, between(-2, 2));
+      mess(512, sg * 4, 3.4, 6, 'flour'); weave(504, 532, ['milkpan', 'tinm', 'jar'], 13); spill(524, -sg * 3, 5, 'egg'); can(528, -sg * 6.2); tray(536, 0); pad(592, 0); handful(584, 0, 6, 4, 9); lay('milkpan', 578, sg * 4.5); spill(586, -sg * 4, 3, 'mincep');
+      loose(642, 668, 5); weave(644, 666, ['mug', 'tinm', 'milkpan'], 11); soap(between(684, 692), between(-2, 3)); soap(between(706, 716), between(-3, 2)); handful(698, 4.8, 5, 1.6, 9); lay('jar', between(720, 728), between(-5, 5)); pad(734, 0);
       // the table
-      loose(HOME.cloth + 2, HOME.tail - 4, 8); let side = Q() < 0.5 ? -1 : 1;
-      for (const [z, what] of [[172, ['pud', 'globe']], [188, ['pillar', 'globe']], [204, ['pud', 'pillar']], [221, ['globe', 'pud']], [238, ['pillar', 'pud']]]) { if (Q() < 0.86) lay(pick(what), z + between(-3, 3), side * between(1.2, 5.2)); if (Q() < more * 0.8) lay(pick(what), z + between(3, 7), -side * between(2.5, 6)); handful(z, -side * between(1.5, 4), 2, 1.6, 3); side = -side; }
-      for (let i = 0; i < 3; i++) lay('cracker', 164 + i * 28 + between(0, 22), between(-4.6, 4.6)); spill(between(166, 190), between(-4, 4), 5); spill(between(206, 240), between(-4, 4), 4); { const z = between(166, 240), x = pick([-1, 1]) * between(4, 6.5); lay('shaker', z, x); lay('shaker', z + 0.4, x + 1.35); }
-      put('mud', between(180, 226), pick([-1, 1]) * between(2, 4), { hw: between(2.2, 3), hl: between(2.6, 3.8), turn: Q() });
+      loose(HOME.cloth + 2, HOME.tail - 4, 8); let side = Q() < 0.5 ? -1 : 1; const off = HOME.cloth - 155;
+      for (const [z, what] of [[172, ['pud', 'globe']], [188, ['pillar', 'globe']], [204, ['pud', 'pillar']], [221, ['globe', 'pud']], [238, ['pillar', 'pud']]]) { if (Q() < 0.9) lay(pick(what), off + z + between(-3, 3), side * between(1.2, 5.2)); if (Q() < 0.3 + more * 0.6) lay(pick(what), off + z + between(3, 7), -side * between(2.5, 6)); handful(off + z, -side * between(1.5, 4), 2, 1.6, 3); side = -side; }
+      for (let i = 0; i < 3; i++) lay('cracker', off + 164 + i * 28 + between(0, 22), between(-4.6, 4.6)); spill(off + between(166, 190), between(-4, 4), 5); spill(off + between(206, 240), between(-4, 4), 4); { const z = off + between(166, 240), x = pick([-1, 1]) * between(4, 6.5); lay('shaker', z, x); lay('shaker', z + 0.4, x + 1.35); }
+      mess(off + between(176, 190), sg * between(2, 4), between(2.4, 3.2), between(3, 4.4)); mess(off + between(212, 230), -sg * between(2, 4), between(2.4, 3.2), between(3, 4.4)); can(off + 199, sg * 6.5);
       // off the end, over the beanbag
-      flight(HOME.tail, between(-2, 2), HOME.table, 0, 14, 3);
-      // the floor
-      loose(HOME.floor + 2, HOME.end - 8, 10); lay(pick(['gift1', 'gift2']), between(296, 306), between(-5.5, 5.5)); lay(pick(['gift1', 'gift2']), between(320, 332), between(-5.5, 5.5)); if (Q() < more) lay(pick(['gift1', 'gift2']), between(338, 346), between(-5.5, 5.5));
-      for (let i = 0; i < 4 + more * 3; i++) lay('bauble', between(288, 350), between(-7, 7)); for (let i = 0; i < 2; i++) lay('gonk', between(292, 342), between(-5, 5)); for (let i = -1; i < 2; i++) lay('gonk', 346 + Math.abs(i), i * 2.6);
-      items.sort((a, b) => a.s - b.s); for (let i = items.length - 1; i >= 0; i--) if (items[i].t === 'heavy' && !passable(items[i])) items.splice(i, 1);
+      flight(HOME.tail, between(-2, 2), HOME.table, 0, 14, 3); pad(882, between(-2, 2)); soap(between(912, 926), between(-2, 3)); handful(924, 4.8, 5, 1.6, 9); spill(942, -3, 5, 'satsuma');
+      // the floor: presents, slippers, and whatever the children have left lying about
+      loose(964, 1106, 12); weave(970, 996, ['gift1', 'gift2', 'slipper'], 13); pan(1006, -3.4 * sg); pile(1040, sg * 3.5, 'abc'); lay('trainer', 1052, -sg * 3.5); can(1058, sg * 6.4); weave(1064, 1104, ['gift2', 'gift1', 'trainer', 'slipper'], 14); for (let i = 0; i < 5 + more * 3; i++) lay('bauble', between(966, 1104), between(-7, 7)); for (let i = 0; i < 2; i++) lay('gonk', between(976, 1100), between(-5, 5)); pad(1088, between(-3, 3));
+      soap(between(1130, 1140), between(-1, 3), 1.15); soap(between(1154, 1164), between(-3, 2), 1.15); handful(1144, 4.8, 5, 1.6, 9); lay('jar', 1172, between(-5, 5));
+      weave(1194, 1244, ['slipper', 'trainer', 'milkpan', 'jar'], 13); pad(1216, between(-3, 3)); spill(1228, between(-4, 4), 5, 'satsuma'); loose(1184, 1248, 5); mess(1274, -4.2, 3.4, 6.5, 'flour'); mess(1296, 3.8, 3, 5.5, 'flour'); handful(1284, 4.8, 5, 1.6, 9); pad(1326, 0);
+      // a wall of blocks, a jump, and back under the table for the doors
+      row(1344, ['gift1', 'gift2', 'jar'], sg * between(1, 4)); row(1372, ['gift2', 'gift1', 'tinm'], -sg * between(1, 4)); pile(1356, 0, 'abc'); can(1386, -sg * 6.2); loose(1390, 1550, 13); pan(1404, sg * 3.4); lay('trainer', 1438, sg * 3); spill(1450, -sg * 3, 5, 'bauble'); pad(1462, between(-3, 3)); weave(1474, 1500, ['slipper', 'gift1', 'trainer'], 13); soap(1512, between(-3, 3), 1.1);
+      for (let i = -1; i < 2; i++) lay('gonk', 1540 + Math.abs(i), i * 2.6); pad(1550, 0); loose(1552, 1590, 5); put('door', HOME.door, 0, { room: GARDEN });
+      items.sort((a, b) => a.s - b.s); for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it.t === 'heavy' && (!passable(it) || items.some((o) => o.t === 'pad' && Math.abs(o.s - it.s) < it.hl + 4.5 && Math.abs(o.x - it.x) < it.hw + 2.2))) items.splice(i, 1); }
     }
 
     SECT.kick = SECT.ramp;
     const goal = map.end || 0, over = map.finale ? 150 : 0;               // where the finish line is, if there is one, and room for a last jump at it
     function next() {
       if (goal && cur >= goal - 1) { cur += 400; return; }                      // past the line: bare ground to pull up on
-      if (home) { indoors(); cur = goal; return; }
-      const slot = slotAt(cur), room = rooms[slot].room, door = goal - over || (rooms[slot + 1] ? rooms[slot + 1].start : Infinity), left = door - 40 - cur, hard = goal ? map.hard : clamp(cur / 3000, 0, 1);
-      if (slot !== zone) { zone = slot; turn = 0; }
+      if (home && cur < HOME.door) { indoors(); cur = HOME.door; return; }
+      const bed = home ? BEDS[bedOf(cur)] : null, slot = slotAt(cur), room = rooms[slot].room, door = goal - over || (rooms[slot + 1] ? rooms[slot + 1].start : Infinity), left = door - 40 - cur, hard = home ? 0.6 + 0.4 * map.hard : goal ? map.hard : clamp(cur / 3000, 0, 1), here = bed ? bed.at + 10 : slot;
+      if (here !== zone) { zone = here; turn = 0; }
       if (goal && left < 34) { if (door - cur > 16) loose(cur + 4, door - 6, over ? 5 : 7); if (over) SECT.mega(door); cur = goal; return; }          // a clear run at the line, or one last jump over it
       if (left < 64 && !goal) { if (door - cur > 26) loose(cur + 4, door - 8, 5); put('door', door, 0, { room: rooms[slot + 1].room }); loose(door + 6, door + 34, 7); cur = door + 40; return; }
-      const plan = map.plan || COURSE[room]; let kind = plan[turn % plan.length]; turn++;
+      const plan = bed ? bed.plan : map.plan || COURSE[room]; let kind = plan[turn % plan.length]; turn++;
       if (goal && turn > plan.length && kind === 'start') { kind = plan[turn++ % plan.length]; } if (LEN[kind] > left + (goal ? 30 : 4)) kind = left > 96 ? 'stack' : 'open';
       const from = items.length, len = LEN[kind]; SECT[kind](cur, hard, R);
-      if (cur > 60 && kind !== 'mega' && kind !== 'gate') clutter(cur + 8, cur + len - 4, ((0.35 + hard * 1.9) * (len / 80) * K.junk + Q() * 0.9) | 0);
-      if (sinceBat > K.batGap + cur * K.batGrow && st.top) { put('fuel', cur + between(len * 0.5, len - 6), between(-6, 6)); sinceBat = 0; }
+      if (cur > 60 && kind !== 'mega' && kind !== 'gate' && kind !== 'tramp') clutter(cur + 8, cur + len - 4, ((0.35 + hard * 1.9) * (len / 80) * K.junk + Q() * 0.9) | 0);
+      if (sinceBat > gapBat + cur * growBat && st.top) { put('fuel', cur + between(len * 0.5, len - 6), between(-6, 6)); sinceBat = 0; }
       if (sinceRkt > K.rktGap + cur * K.rktGrow && kind !== 'mega') { put('rkt', cur + len - 8, between(-6, 6)); sinceRkt = 0; }
+      if (give && kind !== 'mega' && kind !== 'pads' && kind !== 'gate' && kind !== 'tramp') while (sincePad + len > give.pad) {         // one a little way into each stretch it falls in, with nothing lying on it
+        const s = cur + clamp(give.pad - sincePad, 4, len - 8), x = between(-3.6, 3.6); if (!ramps.some((r) => s > r.s - 9 && s < r.s + r.len + 4)) { for (let i = items.length - 1; i >= from; i--) if (items[i].hw && items[i].t !== 'pad' && Math.abs(items[i].s - s) < items[i].hl + 5 && Math.abs(items[i].x - x) < items[i].hw + 2.4 && items[i].t !== 'ramp') items.splice(i, 1); put('pad', s, x, { hw: 1.8, hl: 3 }); }
+        sincePad -= give.pad;
+      } else if (give) sincePad = -len + 20;
       const part = items.splice(from).sort((a, b) => a.s - b.s); for (const it of part) items.push(it);
       for (let i = items.length - 1; i >= from; i--) if (items[i].t === 'heavy' && !passable(items[i])) items.splice(i, 1);      // never a wall of junk with no way through
-      sinceBat += len; sinceRkt += len; cur += len;
+      sinceBat += len; sinceRkt += len; sincePad += len; cur += len;
     }
 
-    return { seed: o.seed, st, map, rooms, goal, way, curve, curveSlope, bendOf, bankOf, slotAt, roomAt, items, ramps, height, across, ground, slope, rampAt, rampLift, ensure(s) { let any = false; while (cur < s) { next(); any = true; } if (any) items.sort((a, b) => a.s - b.s); }, get end() { return cur; } };
+    return { seed: o.seed, st, map, rooms, goal, walk: home ? walk : null, way, curve, curveSlope, bendOf, bankOf, slotAt, roomAt, items, ramps, height, across, ground, slope, rampAt, rampLift, ensure(s) { let any = false; while (cur < s) { next(); any = true; } if (any) items.sort((a, b) => a.s - b.s); }, get end() { return cur; } };
   }
 
   /* ---------- one run ---------- */
   function newRun(o) {
-    const st = stats(o.levels), power = clamp(o.power, 0.05, 1), track = o.track || makeTrack({ seed: o.seed, st, map: o.map }), little = track.map.id === 'kitchen'; if (little) { st.launch = Math.min(st.launch, 44); st.top = Math.min(st.top, 34); } track.ensure(400);      // little: it is only a small car, indoors
+    const st = stats(o.levels), power = clamp(o.power, 0.05, 1), track = o.track || makeTrack({ seed: o.seed, st, map: o.map }), little = track.map.id === 'kitchen'; const free = st.top; if (little) { st.launch = Math.min(st.launch, 44); st.top = Math.min(st.top, 34); } track.ensure(400);      // little: it is only a small car, indoors. Once it is out of the doors it can open up
     return {
-      st, track, t: 0, phase: 'sling', jx: 0, jy: 0,                                       // jx, jy: where the thumb is on the stick
+      st, free, track, t: 0, phase: 'sling', jx: 0, jy: 0,                                       // jx, jy: where the thumb is on the stick
       s: -PULL * power, x: 0, y: track.ground(-PULL * power, 0) + REST, v: 0, vx: 0, vy: 0, th: 0, om: 0, yaw: 0, yr: 0, tx: clamp((o.aim || 0) * 3, -3, 3), bump: 0,
       omega: (st.launch * (o.perfect ? 1.1 : 1)) / PULL, perfect: !!o.perfect, R: rng((o.seed || 1) * 7 + 5),
-      air: false, airT: 0, airS: 0, spin: 0, peak: 0, tumble: 0, load: 1, nF: 0, nR: 0, slip: 0, drift: 0, slope: 0, side: 0, wet: 0, oil: 0,
+      air: false, airT: 0, airS: 0, spin: 0, peak: 0, tumble: 0, load: 1, nF: 0, nR: 0, slip: 0, drift: 0, slope: 0, side: 0, wet: 0, soak: 1, oil: 0,
       bat: st.charge, batMax: st.charge, shots: st.shots, burn: 0, shove: 0, kick: 1, stun: 0, idle: 0, flatT: 0,
       lo: 0, room: track.rooms[0].room, goal: track.goal, won: false, wonAt: 0, best: o.best || 0, last: o.last || 0, passedBest: !(o.best > 0), passedLast: !(o.last > 0),
       coins: 0, got: 0, smashed: 0, knocks: 0, airSum: 0, bigAir: 0, bigAirS: 0, jumps: 0, flips: 0, crashes: 0, overs: 0, topV: 0,
@@ -409,7 +468,7 @@
     }
 
     track.ensure(run.s + 460);
-    const R = ROOMS[run.room], g = G * R.g * (run.air && run.tumble <= 0 ? st.float : 1), wasAir = run.air, flat = run.bat <= 0;
+    const R = ROOMS[run.room], pays = payOf(track.map, run.room), g = G * R.g * (run.air && run.tumble <= 0 ? st.float : 1), wasAir = run.air, flat = run.bat <= 0;
 
     /* ----- springs: front axle, back axle ----- */
     const c = Math.cos(run.th), sn = Math.sin(run.th); let N = 0, touch = 0, sl = 0, jolt = 0; run.nF = run.nR = 0;
@@ -439,20 +498,20 @@
       run.v -= run.v * clamp(st.skid * hard / 14, 0, 0.45);
       if (long > 0.34 && !was) {
         run.jumps++; run.airSum += long; if (far > run.bigAirS) { run.bigAirS = far; run.bigAir = long; }
-        const neat = Math.abs(off) < 0.20 + 0.012 * st.level * 10 && long > 0.7, trick = turns * turns * 14 + (neat ? 3 : 0), pay = Math.round((Math.max(0, long - 0.5) * 7 + trick) * R.pay * st.pay * st.trick);
+        const neat = Math.abs(off) < 0.20 + 0.012 * st.level * 10 && long > 0.7, trick = turns * turns * 14 + (neat ? 3 : 0), pay = Math.round((Math.max(0, long - 0.5) * 7 + trick) * pays * st.pay * st.trick);
         run.coins += pay; run.flips += turns; if (turns || neat) run.shove = Math.max(run.shove, (0.16 + 0.12 * turns) * run.kick);
         ev.push({ e: 'land', long, far, hard, pay, turns, back: run.spin > 0, neat });
       } else if (hard > 4) ev.push({ e: 'tap', hard });
     } else if (jolt > 5 && !wasAir) ev.push({ e: 'tap', hard: jolt });
 
     /* ----- along the track ----- */
-    const top = Math.max(st.top, 24), room4 = clamp((K.over - run.v / top) / (K.over - 1), 0, 1), q = 1 / Math.sqrt(1 + run.slope * run.slope), ramp = down ? track.rampAt(run.s) : null, onRamp = ramp && Math.abs(run.x - ramp.x) < ramp.hw + 0.35 && run.y - REST - track.height(run.s) - track.across(run.s, run.x) > track.rampLift(run.s, run.x) - 0.6;      // on it, not stood beside it
+    const floor = R.id === 'garden' ? BEDS[bedOf(run.s)].floor : '', icy = floor === 'ice', heavy_ = floor === 'soil' ? K.soil : floor === 'lawn' ? K.lawn : icy ? 0.6 : 1, top = Math.max(st.top, 24), room4 = clamp((K.over - run.v / top) / (K.over - 1), 0, 1), q = 1 / Math.sqrt(1 + run.slope * run.slope), ramp = down ? track.rampAt(run.s) : null, onRamp = ramp && Math.abs(run.x - ramp.x) < ramp.hw + 0.35 && run.y - REST - track.height(run.s) - track.across(run.s, run.x) > track.rampLift(run.s, run.x) - 0.6;      // on it, not stood beside it
     run.kick = 0.35 + 0.65 * room4; let a = 0;
     if (down) {
       if (!flat && run.v < st.top) a += Math.min(st.pull, (st.top - run.v) * 1.6 + 1);
-      if (run.v > 0.05) a -= st.roll * (track.map.drag || 1) * G * load * (flat && st.top ? 1 + K.tire * run.flatT : 1) * (run.v > st.top && st.top && !flat ? 0.6 : 1) + Math.abs(Math.sin(run.yaw)) * st.slide * 5;
+      if (run.v > 0.05) a -= st.roll * (track.map.drag || 1) * heavy_ * G * load * (flat && st.top ? 1 + K.tire * run.flatT : 1) * (run.v > st.top && st.top && !flat ? 0.6 : 1) + Math.abs(Math.sin(run.yaw)) * st.slide * 5;
       if (onRamp) { a += K.ramp * run.kick; if (run.v < K.climb) a = Math.max(a, 46); if (!run.onRamp) ev.push({ e: 'ramp', mega: ramp.hw > 3 }); }
-      if (run.wet > 0) a -= 6 + run.v * 0.42;
+      if (run.wet > 0) a -= (6 + run.v * 0.42) * run.soak;
       if (R.id === 'kitchen' && run.s > HOME.cloth && run.s < HOME.floor) a -= run.s < HOME.tail ? K.cloth : K.bag * G * Math.max(0, -run.slope) * q;
     }
     run.onRamp = !!onRamp;
@@ -478,7 +537,7 @@
 
     /* ----- sideways ----- */
     const side = (track.ground(run.s, run.x + 0.2) - track.ground(run.s, run.x - 0.2)) / 0.4, bend = track.bendOf(run.s), wasX = run.x; run.side = clamp(side, -1.4, 1.4);
-    const grip = down ? st.grip * (run.oil > 0 ? 0.12 : 1) * (run.wet > 0 ? 0.5 : 1) * (run.stun > 0 ? 0.25 : 1) * clamp(load, 0.25, 1.3) : 6 + st.level * 5, lat = (st.lat + 0.05 * run.v) * (down ? 1 : 0.8) * clamp(run.v / 9, 0, 1);
+    const grip = down ? st.grip * (run.oil > 0 ? 0.12 : icy ? K.ice : 1) * (run.wet > 0 ? 0.5 : 1) * (run.stun > 0 ? 0.25 : 1) * clamp(load, 0.25, 1.3) : 6 + st.level * 5, lat = (st.lat + 0.05 * run.v) * (down ? 1 : 0.8) * clamp(run.v / 9, 0, 1);
     let ax = clamp((run.jx * lat - run.vx) * (down ? st.resp : 2.2), -grip, grip) - bend * run.v * run.v * (down ? K.bend : K.bendAir);
     if (down) ax -= (G * R.g * run.side) / (1 + run.side * run.side);
     run.vx += ax * dt; if (down && run.v < 1.5) run.vx *= 1 - Math.min(1, dt * 6); run.x += run.vx * dt;
@@ -489,7 +548,7 @@
     if (down) {
       const hold = Math.abs(run.jx) > 0.72 && run.v > 13 && st.wheels > 1 && run.stun <= 0, sg = Math.sign(run.jx);
       if (hold && (run.drift === 0 || Math.sign(run.drift) === sg)) { run.drift += sg * dt; } else if (run.drift) { const d = Math.abs(run.drift); if (d > 0.75) { run.shove = Math.max(run.shove, Math.min(0.42, 0.12 + 0.14 * d) * run.kick); ev.push({ e: 'drift', d }); } run.drift = 0; }
-      const to = Math.atan2(run.vx, Math.max(run.v, 9)) * 0.9 + run.jx * st.slide * clamp(run.v / 22, 0, 1) + (Math.abs(run.drift) > 0.3 ? sg * 0.20 : 0) + clamp(bend * run.v * 1.5, -0.2, 0.2), e = wrap(to - run.yaw), loose = run.oil > 0 ? 0.12 : 1;
+      const to = Math.atan2(run.vx, Math.max(run.v, 9)) * 0.9 + run.jx * st.slide * clamp(run.v / 22, 0, 1) + (Math.abs(run.drift) > 0.3 ? sg * 0.20 : 0) + clamp(bend * run.v * 1.5, -0.2, 0.2), e = wrap(to - run.yaw), loose = run.oil > 0 ? 0.12 : icy ? 0.5 : 1;
       run.yr += (e * st.yk * loose - run.yr * st.yc * loose) * dt;
       // ruts and stones: random shoves, hardest on a bare frame
       run.bump -= dt; if (run.bump <= 0 && run.v > 4) { run.bump = 0.05 + run.R() * 0.16; const k = st.rough * clamp(run.v / 26, 0, 1.4) * (0.4 + 0.6 * load); run.yr += (run.R() - 0.5) * 7.5 * k; run.vy += run.R() * 2.3 * k; run.om += (run.R() - 0.5) * 2.6 * k; run.vx += (run.R() - 0.5) * 2.6 * k; }
@@ -516,20 +575,21 @@
           const dy = it.y - (low + 0.95), cash = it.t === 'coin' || it.t === 'big', reach = cash ? st.reach : 1.5;
           if (Math.abs(ds) < 1.7 + reach * 0.45 && Math.abs(dx) < CAR.hw * 0.7 + reach && Math.abs(dy) < 1.2 + reach * 0.75) {
             it.gone = true;
-            if (cash) { const n = it.t === 'big' ? 8 : 1; run.got += n; run.coins += n * R.pay * st.pay; ev.push({ e: it.t, it }); }
+            if (cash) { const n = it.t === 'big' ? 8 : 1; run.got += n; run.coins += n * pays * st.pay; ev.push({ e: it.t, it }); }
             else if (it.t === 'fuel') { run.bat += K.batGive; run.batMax = Math.max(run.batMax, run.bat); run.flatT *= 0.4; ev.push({ e: 'fuel', it }); }
             else { run.shots = Math.min(5, run.shots + 1); if (!st.thrust) st.thrust = 15; ev.push({ e: 'rkt', it }); }
           }
           break;
         }
         case 'pad': if (down && Math.abs(ds) < it.hl + 1 && Math.abs(dx) < it.hw + 0.7) { it.gone = true; run.shove = Math.max(run.shove, K.padT); ev.push({ e: 'pad', it }); } break;
-        case 'mud': if (down && Math.abs(ds) < it.hl && Math.abs(dx) < it.hw * 0.86) { if (run.wet <= 0) ev.push({ e: 'mud', it }); run.wet = 0.09; } break;
+        case 'mud': if (down && Math.abs(ds) < it.hl && Math.abs(dx) < it.hw * 0.86) { if (run.wet <= 0) ev.push({ e: it.pool ? 'splash' : 'mud', it }); run.wet = 0.09; run.soak = it.pool ? K.soak : 1; } break;
+        case 'tramp': if (down && Math.abs(ds) < it.hl && Math.abs(dx) < it.hw + 0.4) { it.gone = true; run.vy = Math.max(run.vy, 0) + K.hop; ev.push({ e: 'tramp', it }); } break;
         case 'oil': if (down && Math.abs(ds) < it.hl && Math.abs(dx) < it.hw + 0.3 && run.oil <= 0.2) { if (run.oil <= 0) { ev.push({ e: 'oil', it }); run.yr += (run.R() < 0.5 ? -1 : 1) * (5 + st.slide * 6); } run.oil = 0.75; } break;
         case 'heavy': case 'light': {
           if (Math.abs(ds) > it.hl + CAR.hl || Math.abs(dx) > it.hw + CAR.hw - 0.15 || low - track.ground(it.s, it.x) > it.h - 0.25) break;
           it.gone = true;
-          if (st.roller) { it.flat = true; run.smashed++; const pay = Math.round((it.t === 'heavy' ? 4 : 1.6 * Math.max(0.5, it.solid)) * R.pay * st.pay * st.smash); run.coins += pay; ev.push({ e: 'flatten', it, pay }); }
-          else if (it.t === 'light') { run.smashed++; run.v *= 1 - st.dent * it.solid; run.yr += (dx > 0 ? -1 : 1) * st.slide * 3 * it.solid * (0.25 + 0.75 * st.push); const pay = Math.round(1.6 * Math.max(0.5, it.solid) * R.pay * st.pay * st.smash); run.coins += pay; ev.push({ e: 'smash', it, pay }); }
+          if (st.roller) { it.flat = true; run.smashed++; const pay = Math.round((it.t === 'heavy' ? 4 : 1.6 * Math.max(0.5, it.solid)) * pays * st.pay * st.smash); run.coins += pay; ev.push({ e: 'flatten', it, pay }); }
+          else if (it.t === 'light') { run.smashed++; run.v *= 1 - st.dent * it.solid; run.yr += (dx > 0 ? -1 : 1) * st.slide * 3 * it.solid * (0.25 + 0.75 * st.push); const pay = Math.round(1.6 * Math.max(0.5, it.solid) * pays * st.pay * st.smash); run.coins += pay; ev.push({ e: 'smash', it, pay }); }
           else {
             run.knocks++; const square = clamp(1.25 - Math.abs(dx) / (it.hw + CAR.hw), 0.45, 1), was = run.v, off = dx > 0 ? -1 : 1, p = st.push; run.v *= 1 - st.hit * square; run.stun = 0.25 * p; run.drift = 0;
             const over = was > 20 && square > 0.72 && st.hit > 0.22 && down;                    // hit it square and fast: over the top
@@ -538,7 +598,7 @@
           }
           break;
         }
-        case 'door': if (ds <= 0) { it.gone = true; run.room = it.room; ev.push({ e: 'room', room: it.room }); } break;
+        case 'door': if (ds <= 0) { it.gone = true; run.room = it.room; st.top = Math.max(st.top, run.free); ev.push({ e: 'room', room: it.room }); } break;
       }
     }
 
@@ -555,7 +615,7 @@
 
   function finish(run) {
     run.done = true; run.v = run.vx = run.om = run.yr = 0; run.dist = Math.max(0, Math.floor(run.goal ? Math.min(run.s, run.goal) : run.s)); run.picked = Math.round(run.coins);
-    run.bonus = Math.round(run.dist * K.dist * run.st.pay * (0.6 + 0.4 * ROOMS[run.room].pay)); run.events.push({ e: 'stop' });
+    run.bonus = Math.round(run.dist * K.dist * run.st.pay * (0.6 + 0.4 * payOf(run.track.map, run.room))); run.events.push({ e: 'stop' });
   }
 
   /* ---------- goals: one at a time, always something to aim for ---------- */
@@ -583,5 +643,5 @@
   }
   const goalMet = (g, run) => ({ coins: run.got >= g.n, smash: run.smashed >= g.n, air: run.airSum >= g.n, jump: run.bigAirS >= g.n, dist: run.dist > g.n, perfect: run.perfect, flip: run.flips >= g.n }[g.t]);
 
-  return { DT, K, G, FLAT, RIM, CAR, REST, PULL, AX, HOME, HOUSE, ROOMS, ROAD, LEVELS, MORE, windFor, level, kitchen, prize, wantCoins, mayHit, hitsOf, starsOf, pickMap, UPS, UP_IDS, MAX_LEVEL, CURVE, bends, rise, clamp, lerp, ease, wrap, rng, roomAt, tierOf, cost, locked, stats, makeTrack, newRun, step, fire, finish, recent, newGoal, goalText, goalMet };
+  return { DT, K, G, FLAT, RIM, CAR, REST, PULL, AX, HOME, HOUSE, GARDEN, BEDS, bedOf, TURNS, TURN, walk, ROOMS, ROAD, LEVELS, MORE, TRIO, PADS, PAYS, payOf, placeOf, leftHere, windFor, level, kitchen, prize, wantCoins, mayHit, hitsOf, starsOf, pickMap, UPS, UP_IDS, MAX_LEVEL, CURVE, bends, rise, clamp, lerp, ease, wrap, rng, roomAt, tierOf, cost, locked, stats, makeTrack, newRun, step, fire, finish, recent, newGoal, goalText, goalMet };
 });

@@ -5,10 +5,16 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   // The order of each list is part of the save code: only ever add to the ends.
-  // p: price. at: free once he has got that far. up: the level of Body it needs. how: how else it is come by.
+  // p: price. at: free once he has got that far. up: the level of Body it needs. how: how else it is come by. won: his once he has got over that level.
   const CAR = [
     { id: '', name: 'My own build', p: 0 }, { id: 'bath', name: 'The bathtub', p: 2500 }, { id: 'trolley', name: 'Shopping trolley', p: 3000 }, { id: 'bin', name: 'Wheelie bin', p: 3500 }, { id: 'sofa', name: 'The sofa', p: 5000 }, { id: 'tractor', name: 'Old tractor', p: 8000 }, { id: 'pickup', name: 'Pickup truck', p: 10000 },
     { id: 'saloon', name: 'Family saloon', p: 12000 }, { id: 'boat', name: 'Rowing boat', p: 15000 }, { id: 'slipper', name: 'Giant slipper', p: 18000 }, { id: 'hotdog', name: 'Hot dog', p: 22000 }, { id: 'wedge', name: 'The supercar', p: 40000 }, { id: 'rocket', name: 'Moon rocket', p: 75000 },
+    // stock: these come in colours of their own, and keep them apart from the rest (see swap). The last four are drawn, not painted: the style is part of the car.
+    { id: 'ioniq', name: 'Ioniq 9', p: 0, won: 2, stock: { a: '#EDEBE4', b: '#A9AEB1', r: 0.34, m: 0, clean: 0.6 } },
+    { id: 'comic', name: 'Comic book baddie', p: 26000, stock: { a: '#D81E2C', b: '#FFD400', r: 0.5, m: 0, style: 'comic' } },
+    { id: 'ink', name: 'Cartoon roadster', p: 20000, stock: { a: '#F1EBDD', b: '#2B2A2C', r: 0.6, m: 0, style: 'ink' } },
+    { id: 'sketch', name: 'Unfinished sketch', p: 14000, stock: { a: '#DCD8CE', b: '#5B7FA6', r: 0.7, m: 0, style: 'sketch' } },
+    { id: 'anime', name: 'Anime racer', p: 32000, stock: { a: '#D3202B', b: '#F4EFE4', r: 0.4, m: 0, style: 'anime' } },
   ];
   const PAINT = [      // a: main colour, b: second colour. r, m: how rough and how metal it is while the finish is still "As found"
     { name: 'Scrap blue', a: '#5E7C8C', b: '#CDBF9C', p: 0 }, { name: 'Barn red', a: '#8E3222', b: '#D8CBA8', p: 0 }, { name: 'Tractor green', a: '#4B6A3B', b: '#DDBB4A', p: 0 }, { name: 'Taxi yellow', a: '#CF9A24', b: '#2B2723', p: 0 },
@@ -26,6 +32,8 @@
   const DECO = [
     { id: '', name: 'Nothing', p: 0 }, { id: 'stripes', name: 'Racing stripes', p: 300 }, { id: 'number', name: 'Race number', p: 350 }, { id: 'splat', name: 'Paint fight', p: 450 }, { id: 'taxi', name: "Dad's taxi", p: 600 }, { id: 'pins', name: 'Pinstripes', p: 900 }, { id: 'bolt', name: 'Lightning', p: 1100 },
     { id: 'flames', name: 'Flames', p: 1800 }, { id: 'zebra', name: 'Zebra', p: 2400 }, { id: 'camo', name: 'Camouflage', p: 2800 }, { id: 'shark', name: 'Shark', p: 5000 }, { id: 'ghost', name: 'Blue flames', p: 8000 },
+    // live: these move and give off light, in the glow colour he has picked. They are drawn in styles.js
+    { id: 'circuit', name: 'Circuit board', p: 3500, live: 1 }, { id: 'wave', name: 'Light waves', p: 4000, live: 1 }, { id: 'bars', name: 'Equaliser', p: 4500, live: 1 }, { id: 'hex', name: 'Energy shield', p: 6000, live: 1 }, { id: 'lava', name: 'Lava', p: 7500, live: 1 }, { id: 'tiger', name: 'Neon tiger', p: 9000, live: 1 }, { id: 'scales', name: 'Dragon scales', p: 10000, live: 1 }, { id: 'storm', name: 'Thunderstorm', p: 12000, live: 1 }, { id: 'aurora', name: 'Northern lights', p: 16000, live: 1 },
   ];
   const BUMP = [
     { id: '', name: 'As it comes', p: 0 }, { id: 'sleeper', name: 'Railway sleeper', p: 500, up: 4 }, { id: 'tyres', name: 'Old tyres', p: 800, up: 4 }, { id: 'chrome', name: 'Chrome bumpers', p: 2200, up: 8 }, { id: 'bull', name: 'Bull bars', p: 3500, up: 8 }, { id: 'spikes', name: 'Spikes', p: 7000, up: 12 }, { id: 'gold', name: 'Gold bumpers', p: 30000, up: 16 },
@@ -38,22 +46,45 @@
     { id: '', name: 'Nothing', p: 0 }, { id: 'duck', name: 'Rubber duck', p: 200 }, { id: 'boot', name: 'Old boot', p: 300 }, { id: 'cone', name: 'Little cone', p: 400 }, { id: 'tap', name: 'Kitchen tap', p: 500 }, { id: 'flag', name: 'Chequered flag', p: 600 }, { id: 'gnome', name: 'Garden gnome', p: 900 }, { id: 'ball', name: 'Tennis ball', p: 1000 },
     { id: 'star', name: 'Star', p: 1500 }, { id: 'skull', name: 'Skull', p: 2500 }, { id: 'disco', name: 'Disco ball', p: 4000 },
   ];
-  const KIND = { car: CAR, paint: PAINT, finish: FINISH, deco: DECO, bump: BUMP, hat: HAT, top: TOP }, KINDS = Object.keys(KIND);
+  // How the whole car is drawn, wheels, driver and all: see styles.js.
+  const STYLE = [
+    { id: '', name: 'As it comes', p: 0 }, { id: 'comic', name: 'Comic book', p: 9000 }, { id: 'ink', name: 'Pen and ink', p: 6000 }, { id: 'sketch', name: 'Pencil sketch', p: 4000 }, { id: 'anime', name: 'Eighties anime', p: 14000 }, { id: 'blueprint', name: 'Blueprint', p: 7000 }, { id: 'neon', name: 'Neon', p: 18000 },
+  ];
+  // The rocket's fire. hex: the colour, core: the inside of it, smoke: what is left behind (or it goes the colour of the fire), many: several at once, thing: what comes out with it.
+  const BOOST = [
+    { id: '', name: 'Plain fire', p: 0 }, { id: 'blue', name: 'Blue fire', p: 400, hex: '#1F6BFF', core: '#7FD0FF' }, { id: 'green', name: 'Green fire', p: 500, hex: '#18D53A', core: '#B6FF6A' }, { id: 'red', name: 'Red fire', p: 600, hex: '#FF1414', core: '#FF6A3A' }, { id: 'purple', name: 'Purple fire', p: 800, hex: '#8A2BFF', core: '#D08BFF' }, { id: 'pink', name: 'Pink fire', p: 1000, hex: '#FF2F9A', core: '#FFA3D8' },
+    { id: 'white', name: 'White hot', p: 1800, hex: '#BFDCFF', core: '#FFFFFF', smoke: '#E9EEF2' }, { id: 'gold', name: 'Gold fire', p: 4500, hex: '#FFAE00', core: '#FFF0A0' }, { id: 'rainbow', name: 'Rainbow fire', p: 15000 },
+    { id: 'bubbles', name: 'Bubbles', p: 2000, hex: '#35B8FF', core: '#D6F4FF', smoke: '#DDF1F8', thing: 'bubble' }, { id: 'confetti', name: 'Confetti', p: 3000, many: ['#FF3B5C', '#FFC928', '#35D0FF', '#4BE36A', '#B45CFF'], smoke: '#EDE6EE', thing: 'confetti' }, { id: 'snow', name: 'Snow', p: 3500, hex: '#8FD0FF', core: '#FFFFFF', smoke: '#EAF4FA', thing: 'snow' }, { id: 'leaves', name: 'Autumn leaves', p: 5000, hex: '#FF6A12', core: '#FFD070', smoke: '#CDB79A', thing: 'leaf' },
+    { id: 'stars', name: 'Stars', p: 8000, hex: '#6A3BFF', core: '#FFE36B', smoke: '#A99BD6', thing: 'star' }, { id: 'notes', name: 'Banknotes', p: 40000, hex: '#19C96B', core: '#E9FFB0', smoke: '#CFE3CF', thing: 'note' },
+  ];
+  // The colour the moving stickers shine, and the light under the car.
+  const GLOW = [
+    { id: '', name: 'As it comes', p: 0, hex: '#48E4FF' }, { id: 'white', name: 'Ice white', p: 300, hex: '#D9EEFF' }, { id: 'blue', name: 'Deep blue', p: 400, hex: '#2A66FF' }, { id: 'violet', name: 'Violet', p: 600, hex: '#9A48FF' }, { id: 'pink', name: 'Hot pink', p: 800, hex: '#FF3AA2' }, { id: 'red', name: 'Red', p: 500, hex: '#FF2626' }, { id: 'orange', name: 'Orange', p: 500, hex: '#FF7A14' },
+    { id: 'gold', name: 'Gold', p: 2500, hex: '#FFC020' }, { id: 'lime', name: 'Lime', p: 900, hex: '#A6FF2A' }, { id: 'green', name: 'Green', p: 700, hex: '#1FEF78' }, { id: 'rainbow', name: 'Rainbow', p: 12000 },
+  ];
+  const KIND = { car: CAR, paint: PAINT, finish: FINISH, deco: DECO, bump: BUMP, hat: HAT, top: TOP, style: STYLE, boost: BOOST, glow: GLOW }, KINDS = Object.keys(KIND);
 
-  const fresh = () => ({ car: 0, paint: 0, finish: 0, deco: 0, bump: 0, hat: 0, top: 0 });
+  const fresh = () => ({ car: 0, paint: 0, finish: 0, deco: 0, bump: 0, hat: 0, top: 0, style: 0, boost: 0, glow: 0 });
   // Whether he has it. Things that cost nothing are his already; the old paints still come with distance, as they always did.
-  const free = (k, i, save) => { const q = KIND[k][i]; return !!q && ((q.p === 0 && !q.how) || (q.at !== undefined && Math.max(save.best | 0, save.far | 0) >= q.at)); };
+  const free = (k, i, save) => { const q = KIND[k][i]; return !!q && ((q.p === 0 && !q.how && !q.won) || (q.won && (save.lvl | 0) > q.won) || (q.at !== undefined && Math.max(save.best | 0, save.far | 0) >= q.at)); };
   const has = (k, i, save) => free(k, i, save) || !!(save.own && save.own[k] && save.own[k].includes(i));
   // Stickers and finishes go on painted metal, so there has to be some: his own nose and mudguards, or a whole car over the top.
   const BARE = 8, bare = (save) => ((save.up && save.up.body) | 0) < BARE && !((save.wear && save.wear.car) | 0);
-  const shut = (k, i, save) => { const q = KIND[k][i]; if (i && k === 'deco' && bare(save)) return `Needs Body level ${BARE}`; if (has(k, i, save)) return ''; if (q.at !== undefined) return `Get to ${q.at.toLocaleString('en-GB')}\u00A0m`; if (q.how) return q.how; if (q.up && ((save.up && save.up.body) | 0) < q.up) return `Needs Body level ${q.up}`; return ''; };
+  const shut = (k, i, save) => { const q = KIND[k][i]; if (i && k === 'deco' && bare(save)) return `Needs Body level ${BARE}`; if (has(k, i, save)) return ''; if (q.at !== undefined) return `Get to ${q.at.toLocaleString('en-GB')}\u00A0m`; if (q.won) return `Win level ${q.won}`; if (q.how) return q.how; if (q.up && ((save.up && save.up.body) | 0) < q.up) return `Needs Body level ${q.up}`; return ''; };
   const give = (k, i, save) => { save.own = save.own || {}; const a = (save.own[k] = save.own[k] || []); if (!a.includes(i)) a.push(i); };
+
+  // A car with colours of its own keeps its paint, finish, sticker and style to itself. All the others share one set, as they always have. So he can get into it and out again and neither has changed.
+  const KEPT = ['finish', 'deco', 'style'], suit = (i) => (CAR[i] && CAR[i].stock ? i : 0);
+  function swap(i, save) {      // the same save, sat in another car
+    const w = save.wear || {}, from = suit(w.car | 0), into = suit(i), out = Object.assign({}, save, { wear: Object.assign({}, w, { car: i }) }); if (from === into) return out;
+    out.suit = Object.assign({}, save.suit, { [from]: [save.paint | 0, ...KEPT.map((k) => w[k] | 0)] }); const s = out.suit[into] || [0, 0, 0, 0]; out.paint = s[0] | 0; KEPT.forEach((k, n) => { out.wear[k] = s[n + 1] | 0; }); return out;
+  }
 
   /* ---------- chests ---------- */
   // The treasure chest is always a whole car. Nothing he already has ever comes out of one.
   const CHEST = [
-    { name: 'Biscuit tin', p: 350, does: 'A colour, a sticker, a hat or something for the aerial', kinds: ['paint', 'deco', 'hat', 'top'], max: 1300 },
-    { name: 'Ammo crate', p: 1800, does: 'Something better: a finish, a bumper, a big sticker', kinds: ['paint', 'finish', 'deco', 'bump', 'hat', 'top'], min: 900, max: 13000 },
+    { name: 'Biscuit tin', p: 350, does: 'A colour, a sticker, a hat, a boost or something for the aerial', kinds: ['paint', 'deco', 'hat', 'top', 'boost', 'glow'], max: 1300 },
+    { name: 'Ammo crate', p: 1800, does: 'Something better: a finish, a style, a bumper, a moving sticker', kinds: ['paint', 'finish', 'deco', 'bump', 'hat', 'top', 'style', 'boost', 'glow'], min: 900, max: 13000 },
     { name: 'Treasure chest', p: 9000, does: 'A whole new car. Which one is luck', kinds: ['car'] },
   ];
   function inside(n, save) {      // everything this chest could still hold, and how likely each is: dear things are rarer
@@ -66,5 +97,5 @@
   const GIFTS = [[3, 0], [6, 0], [9, 1], [12, 2], [16, 1], [20, 2], [25, 1], [30, 2]];
   const gift = (i) => GIFTS[i] || [30 + (i - GIFTS.length + 1) * 6, (i - GIFTS.length) % 3 === 2 ? 2 : 1];
 
-  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, CHEST, GRADE, fresh, free, has, shut, give, inside, draw, grade, gift };
+  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, STYLE, BOOST, GLOW, CHEST, GRADE, fresh, free, has, shut, give, swap, inside, draw, grade, gift };
 });

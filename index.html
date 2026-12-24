@@ -30,7 +30,9 @@
     <canvas id="tape" aria-hidden="true"></canvas>
     <div id="dist"><b>0</b><i>m</i></div>
     <button id="gear" class="round" aria-label="Settings"></button>
+    <button id="back" class="round" aria-label="Back"></button>
     <button id="install" hidden>Install</button>
+    <button id="look"><span class="ico"></span>Look round</button>
     <div id="charge" aria-label="Fuel"><span class="ico"></span><i><u></u></i></div>
     <div id="purse"><span class="ico"></span><b>0</b></div>
   </header>
@@ -62,6 +64,7 @@
     <div id="trip"><button id="goal"><span class="no"></span><span class="t"><strong></strong><small></small></span><span class="to"></span></button><button id="garage"><span class="ico"></span>Garage<em hidden></em></button></div>
     <div id="grid"></div>
   </section>
+  <button id="play" class="big">Play</button>
 
   <section id="result" aria-label="How far you got">
     <h2><b>0</b><i>m</i></h2>
@@ -77,7 +80,10 @@
   <div id="veil"></div>
   <section id="sheet" aria-hidden="true"><header><h3></h3><span class="side"></span><button class="round" id="shut" aria-label="Close"></button></header><div id="tabs"></div><div id="body"></div><div id="foot"></div></section>
 
+  <section id="route" aria-live="polite"><div class="plan"><div class="trio"></div><p></p></div><div class="next"><small></small><strong></strong><span></span></div></section>
+
   <div id="reveal"><small></small><strong></strong></div>
+  <div id="found"><button class="big">Put it on</button><button class="later">Keep it for later</button></div>
   <button id="resume"><strong>Paused</strong><span>Tap to carry on</span></button>
   <section id="moment" aria-live="polite"><div class="card"><div class="pic"></div><h3></h3><p></p><button class="big"></button><button class="later"></button></div></section>
   <div id="busy"><p></p><div><i></i></div></div>
@@ -91,16 +97,19 @@
 <script src="looks.js"></script>
 <script src="code.js"></script>
 <script src="models.js"></script>
-<script src="garage_models.js"></script><script src="roller_model.js"></script>
+<script src="garage_models.js"></script><script src="garage2_models.js"></script><script src="roller_model.js"></script>
 <script src="textures.js"></script>
 <script src="dad.js"></script>
 <script src="look.js"></script>
+<script src="styles.js"></script>
 <script src="world.js"></script>
 <script src="kitchen.js"></script>
+<script src="roam.js"></script>
 <script src="driver.js"></script>
 <script src="car.js"></script>
 <script src="fx.js"></script>
 <script src="chest.js"></script>
+<script src="trip.js"></script>
 <script src="voice.js"></script>
 <script src="sfx.js"></script>
 <script src="sound.js"></script>

@@ -15,8 +15,8 @@
       vertexShader: `attribute vec4 aCol, aS; varying vec4 vC, vS; varying float vN; uniform float uH; ${LS.WIND}
         void main(){ vC = aCol; vS = aS; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vN = smoothstep(2.5, 9.0, -mvPosition.z); ${LS.BEND} vec4 near_ = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + aS.x * 0.5 + 0.2, 1.0); gl_Position.z = near_.z / near_.w * gl_Position.w; gl_PointSize = clamp(aS.x * uH * projectionMatrix[1][1] * 0.5 / max(0.5, -mvPosition.z), 0.0, 500.0); }`,
       fragmentShader: `varying vec4 vC, vS; varying float vN; uniform sampler2D uMap; uniform vec3 uSunV;
-        void main(){ vec2 q = gl_PointCoord - 0.5, r = vec2(q.x * cos(vS.w) - q.y * sin(vS.w), q.x * sin(vS.w) + q.y * cos(vS.w)); if (max(abs(r.x), abs(r.y)) > 0.49) discard; float f = floor(vS.z + 0.5), col_ = mod(f, 4.0), row_ = floor(f / 4.0);
-          vec2 uv = vec2((col_ + r.x + 0.5) / 4.0, 1.0 - (row_ + r.y + 0.5) / 2.0); float t = texture2D(uMap, uv).a, a = t * vC.a * vN; float lit = f < 3.5 ? 0.80 + 0.62 * dot(vec2(q.x, -q.y), normalize(uSunV.xy + 1e-4)) + 0.14 * (1.0 - t) : 1.0; gl_FragColor = vec4(vC.rgb * lit * a, a * (1.0 - vS.y)); }`,
+        void main(){ vec2 q = gl_PointCoord - 0.5, r = vec2(q.x * cos(vS.w) - q.y * sin(vS.w), q.x * sin(vS.w) + q.y * cos(vS.w)); float f = floor(vS.z + 0.5), own_ = step(7.5, f), tip_ = 1.0; if (f > 8.5 && f != 10.0 && f != 11.0) { tip_ = cos(vS.w * 1.9 + f); r.x /= max(0.22, abs(tip_)); tip_ = 0.80 + 0.25 * tip_; } if (max(abs(r.x), abs(r.y)) > 0.49) discard; float col_ = mod(f, 4.0), row_ = floor(f / 4.0);
+          vec2 uv = vec2((col_ + r.x + 0.5) / 4.0, 1.0 - (row_ + r.y + 0.5) / 4.0); vec4 pic_ = texture2D(uMap, uv); float t = pic_.a, a = t * vC.a * vN; float lit = f < 3.5 ? 0.80 + 0.62 * dot(vec2(q.x, -q.y), normalize(uSunV.xy + 1e-4)) + 0.14 * (1.0 - t) : 1.0; gl_FragColor = vec4(vC.rgb * mix(vec3(1.0), pic_.rgb * tip_, own_) * lit * a, a * (1.0 - vS.y)); }`,
     });
     const pts = new T.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 7; scene.add(pts);
     function puff(x, y, z, vx, vy, vz, life, s0, s1, hex, a, kind, grav, drag) {      // kind: 0 dust or smoke, 1 glow, 2 clod of earth
@@ -41,13 +41,13 @@
     mg.setAttribute('position', new T.BufferAttribute(MP, 3).setUsage(T.DynamicDrawUsage)); mg.setAttribute('aA', new T.BufferAttribute(MA, 1).setUsage(T.DynamicDrawUsage));
     const uEdge = { value: 0 }, marks = new T.Mesh(mg, new T.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: T.DoubleSide, uniforms: Object.assign({ uTone: { value: new T.Vector3(0.12, 0.08, 0.05) } }, bendU),
-      vertexShader: `attribute float aA; varying float vA; varying vec2 vP; ${LS.WIND} void main(){ vP = position.xz; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vA = aA * smoothstep(75.0, 20.0, uS0 + position.z); ${LS.BEND} }`,
+      vertexShader: `attribute float aA; varying float vA; varying vec2 vP; ${LS.WIND} void main(){ vP = position.xz; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vA = aA * smoothstep(75.0, 20.0, uS0 + (modelMatrix * vec4(position, 1.0)).z); ${LS.BEND} }`,
       fragmentShader: 'varying float vA; varying vec2 vP; uniform vec3 uTone; void main(){ float n = fract(sin(dot(floor(vP * vec2(9.0, 5.0)), vec2(12.9, 78.2))) * 43758.5); gl_FragColor = vec4(uTone, vA * (0.55 + 0.45 * n)); }',
-    })); marks.frustumCulled = false; marks.renderOrder = 1; scene.add(marks); void uEdge;
+    })); marks.frustumCulled = false; marks.matrixAutoUpdate = false; marks.renderOrder = 1; scene.add(marks); void uEdge; const at_ = [0, 0];
     for (let i = 0; i < L; i++) { const j = (i + 1) % L; for (let k = 0; k < W; k++) { const a = (i * W + k) * 2, b = (j * W + k) * 2; mix.push(a, a + 1, b + 1, a, b + 1, b); } } mg.setIndex(mix);
     function trail(run, touch, half, dark, cut) {
       if (Math.abs(run.s - lastS) < 0.42 && !cut) return; const jump = cut || Math.abs(run.s - lastS) > 9; lastS = run.s; const put = (al) => {
-        for (let k = 0; k < W; k++) { const p = touch[k], q = (mi * W + k) * 2, s = -p.z; for (let e = 0; e < 2; e++) { const x = p.x + (e ? half : -half); MP.set([x, run.track.ground(s, x) + 0.02, p.z], (q + e) * 3); MA[q + e] = al; } }
+        for (let k = 0; k < W; k++) { const p = touch[k], q = (mi * W + k) * 2, s = -p.z; for (let e = 0; e < 2; e++) { const x = p.x + (e ? half : -half); LS.toRoom(x, p.z, at_); MP.set([at_[0], run.track.ground(s, x) + 0.02, at_[1]], (q + e) * 3); MA[q + e] = al; } }
         const nx = (mi + 1) % L; for (let k = 0; k < W; k++) { const q = (nx * W + k) * 2; MA[q] = MA[q + 1] = 0; const a = (mi * W + k) * 6, b = (nx * W + k) * 6; for (let e = 0; e < 6; e++) MP[b + e] = MP[a + e]; } mi = nx; };
       if (jump) put(0); put(dark); mg.attributes.position.needsUpdate = mg.attributes.aA.needsUpdate = true;
     }
@@ -64,7 +64,10 @@
       dust(x, y, z, n, sp, vz, big) { const b = big || 1; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = rand(0.3, 1) * (sp || 6); puff(x + Math.cos(a) * 0.7, y + 0.2, z + Math.sin(a) * 1.0, Math.cos(a) * v, rand(0.6, 3.0) * b, Math.sin(a) * v + (vz || 0), rand(0.7, 1.5) * (0.7 + 0.3 * b), rand(0.7, 1.2) * b, rand(2.4, 4.4) * b, dirt, 0.50, 0, -0.6, 2.4); } },
       clods(x, y, z, n, sp, vz) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = rand(0.3, 1) * (sp || 6); const p = puff(x, y + 0.1, z, Math.cos(a) * v * 0.7, rand(0.5, 1) * (sp || 6), Math.sin(a) * v * 0.7 + (vz || 0), rand(0.5, 1.1), rand(0.10, 0.30), rand(0.08, 0.22), mud, 1, 2, 22, 0.4); p.fl = y; } },
       coin(x, y, z, vz) { for (let i = 0; i < 6; i++) spark(x, y, z, rand(-6, 6), rand(1, 8), rand(-3, 3) + vz, rand(0.2, 0.42), i % 2 ? '#FFC23A' : '#FFF0B8'); puff(x, y, z, 0, 0, vz, 0.17, 1.0, 2.6, '#FFC94A', 0.55, 1); },
+      // Going round a corner in the kitchen: whatever is hanging in the air stays where it is in the room.
+      turn(W) { const go = (p) => { const x = p.x, z = p.z + W.s; p.x = x * W.c + z * W.n + W.x; p.z = z * W.c - x * W.n + W.z; if (p.px !== undefined) { p.px = p.x; p.pz = p.z; } const a = p.vx, b = p.vz; p.vx = a * W.c + b * W.n; p.vz = b * W.c - a * W.n; }; for (const p of list) if (p.on) go(p); for (const p of hot) if (p.on) go(p); for (const d of motes) { const x = d.x, z = W.s - d.s; d.x = x * W.c + z * W.n + W.x; d.s = x * W.n - z * W.c - W.z; } },
       update(dt, run, cam, v, calm) {
+        marks.matrix.copy(LS.room); if (LS.swing.on) api.turn(LS.swing);
         c.copy(U.uDust.value).convertLinearToSRGB(); const h = U.uHaze.value; dirt[0] = lerp(c.r, h.x, 0.30) * 1.02; dirt[1] = lerp(c.g, h.y, 0.28); dirt[2] = lerp(c.b, h.z, 0.22); c.copy(U.uMud.value).convertLinearToSRGB(); mud[0] = c.r; mud[1] = c.g; mud[2] = c.b; marks.material.uniforms.uTone.value.set(c.r * 0.55, c.g * 0.55, c.b * 0.55); let n = 0;
         for (let i = 0; i < N; i++) {
           const p = list[i]; if (!p.on) continue; p.t += dt; if (p.t >= p.life) { p.on = false; continue; }
