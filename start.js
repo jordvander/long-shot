@@ -13,5 +13,11 @@
   addEventListener('appinstalled', () => { S.ask = null; if (S.done) S.done(); });
   if (!S.own) return;
   const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.append(l);
-  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  if (!('serviceWorker' in navigator)) return;
+  // The phone keeps its own copy of the game. When a newer one has come down, say so; the game opens it at a quiet moment (turnOver in main.js).
+  const N = navigator.serviceWorker; let had = !!N.controller, reg = null, asked = 0;
+  N.addEventListener('controllerchange', () => { if (!had) { had = true; return; } S.fresh = true; if (S.newer) S.newer(); });
+  addEventListener('load', () => N.register('sw.js').then((r) => { reg = r; asked = Date.now(); }).catch(() => {}));
+  // A phone can leave the game open for days without loading it again, so look for a newer one when he comes back to it, once an hour at most.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && reg && Date.now() - asked > 36e5) { asked = Date.now(); reg.update().catch(() => {}); } });
 })();

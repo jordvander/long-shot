@@ -215,7 +215,7 @@
   function collect() { if (mode !== 'over' || !over || over.done) return; const m = ui.stopSwing(); if (m) pay(m); }
   function pay(m) {
     over.done = true; sound.play(m === 3 ? 'jackpot' : 'buy'); buzz(m === 3 ? [30, 30, 60] : 25); if (m === 3) { const y = view.y; fx.sparks(view.x, y + 3, -view.s, 60, '#FFC23A', 15); }
-    const from = save.coins + Math.round(run.coins); save.coins += over.total * m + over.prize; save.owed = 0; if (over.met) { save.goals++; save.goal = Sim.newGoal(save); } keep(); setTimeout(() => { sound.play('pay'); ui.purseTo(from, save.coins, 550); }, 260); setTimeout(() => { sound.play('whoosh'); ui.wipe(() => { goHome(); moments(); }); }, m === 3 ? 1250 : 950);      /* the card is there as the shutter lifts, so a quick thumb cannot get in before it */
+    const from = save.coins + Math.round(run.coins); save.coins += over.total * m + over.prize; save.owed = 0; if (over.met) { save.goals++; save.goal = Sim.newGoal(save); } keep(); setTimeout(() => { sound.play('pay'); ui.purseTo(from, save.coins, 550); }, 260); setTimeout(() => { sound.play('whoosh'); ui.wipe(() => { if (due()) { turnOver(); return; } goHome(); moments(); }); }, m === 3 ? 1250 : 950);      /* the card is there as the shutter lifts, so a quick thumb cannot get in before it */
   }
   $('#collect').addEventListener('click', collect);
 
@@ -274,7 +274,7 @@
   function pause() { if (mode === 'run' || mode === 'pull') { if (mode === 'pull') { grab = null; pullTo = 0; setMode('home'); ui.home(save); } else { paused = true; grab = null; run.jx = run.jy = 0; ui.stick(null); ui.app.classList.add('paused'); } } sound.hush(); keep(); }
   function resume() { paused = false; ui.app.classList.remove('paused'); sound.resume(); tick0 = 0; }
   $('#resume').addEventListener('click', resume);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); return; } if (mode === 'home') { const s = stored(); if (s && newer(s, save)) { take(); goHome(); } } if (!paused) { if (ad < 0) sound.resume(); tick0 = 0; } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); return; } if (mode === 'home') { const s = stored(); if (s && newer(s, save)) { take(); goHome(); } } if (!paused) { if (ad < 0) sound.resume(); tick0 = 0; } App.newer(); });
   addEventListener('pagehide', keep);
 
   /* ---------- size ---------- */
@@ -367,10 +367,16 @@
   const App = window.LongShotApp || { own: false, ask: null, is: () => false }, install = $('#install');
   // Asks the phone not to clear his progress when it runs short of room. Browsers that know the game is installed say yes without bothering him.
   const safeKeep = () => { try { if (App.own && 'onbeforeinstallprompt' in window && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* not allowed here */ } };
-  function putOn() { const e = App.ask; if (!e) return; App.ask = null; install.hidden = true; sound.play('tap'); Promise.resolve(e.prompt()).then(safeKeep).catch(() => {}); }
+  function putOn() { const e = App.ask; if (!e) return; App.ask = null; install.hidden = true; sound.play('tap'); asking = true; Promise.resolve(e.prompt()).then(safeKeep).catch(() => {}).then(() => { asking = false; }); }
+  let asking = false;
   App.on = () => { install.hidden = false; setTimeout(moments, 600); };
   App.done = () => { install.hidden = true; safeKeep(); if (ui) ui.say('Now on your home screen', 'small'); };
   if (App.ask) App.on(); if (App.is()) safeKeep(); install.addEventListener('click', putOn);
+  // A newer game has come down in the background. It opens behind the shutter while he is on the start line with nothing going on, or as he gets back there after a go.
+  // Everything is saved first, and it never happens twice in ten minutes, whatever the page is up to.
+  const due = () => { if (!App.fresh || asking) return false; try { return Date.now() - (+sessionStorage.getItem('long-shot-new') || 0) > 6e5; } catch (e) { return true; } };
+  function turnOver() { try { sessionStorage.setItem('long-shot-new', Date.now()); } catch (e) { /* no matter */ } App.fresh = false; $('#wipe').style.cssText = 'animation:none;transform:none'; keep(); location.reload(); }
+  App.newer = () => { if (!due() || mode !== 'home' || ui.open || ui.told() || grab || tour > 0 || document.hidden) return false; ui.wipe(turnOver); return true; };
 
   /* ---------- opening up ---------- */
   function swap(to) {                                  // a different save takes over: one he loaded, or a new start
@@ -388,7 +394,7 @@
   async function open() {
     ui = LS.UI(act); ui.app.dataset.side = save.side; sound.mute(!save.sound); ui.load(0.1); if (save.map.k === 'kitchen') try { await LS.loadHome(); } catch (e) { save.map = { k: 'level', n: save.lvl }; } try { await Promise.all([document.fonts.load('20px Stencil'), document.fonts.load('800 15px Barlow'), LS.loadPics()]); } catch (e) { if (!LS.pics.road_n) throw e; } await breathe();
     world = LS.World(scene, { renderer, low }); ui.load(0.3); await breathe(); car = LS.Car(scene); sling = LS.Launcher(scene); chest = LS.Chest(scene, world.itemMat); fx = LS.Fx(scene, { low }); resize(); ui.load(0.45); await breathe(); world.warm(0); ui.load(0.6); await breathe(); park(); camera(1); world.update(view, 0, cam); ui.load(0.75); await breathe();
-    try { await Promise.race([renderer.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 5000))]); } catch (e) { /* it will compile as it goes */ } ui.load(0.9); await breathe(); ui.home(save); ui.load(1); addEventListener('resize', resize); goHome(); requestAnimationFrame(frame); setTimeout(moments, 900); setTimeout(() => sound.load(), 250);
+    try { await Promise.race([renderer.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 5000))]); } catch (e) { /* it will compile as it goes */ } ui.load(0.9); await breathe(); ui.home(save); ui.load(1); addEventListener('resize', resize); goHome(); requestAnimationFrame(frame); setTimeout(() => { if (!App.newer()) moments(); }, 900); setTimeout(() => sound.load(), 250);
     // Unpack the later places while he is looking at the start line, so nothing stutters on the way.
     for (let r = 1; r < 4; r++) { await new Promise((q) => setTimeout(q, 350)); while (mode === 'run') await new Promise((q) => setTimeout(q, 600)); world.warm(r); }
   }
