@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#17130D">
 <meta name="robots" content="noindex">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="made" content="24 December, 15:44">
+<meta name="made" content="24 December, 16:11">
 <meta name="description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="f/fonts.2031490b6e.css">
+<link rel="stylesheet" href="f/style.9f72626201.css">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Long Shot">
 <meta property="og:description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
@@ -89,34 +89,48 @@
   <section id="moment" aria-live="polite"><div class="card"><div class="pic"></div><h3></h3><p></p><button class="big"></button><button class="later"></button></div></section>
   <div id="busy"><p></p><div><i></i></div></div>
   <div id="wipe"></div>
-  <section id="advert"><img src="advert.jpg" alt="" fetchpriority="low"><span>Ad</span><b></b></section>
+  <section id="advert"><img src="f/advert.b8045ee56a.jpg" alt="" fetchpriority="low"><span>Ad</span><b></b></section>
   <div id="load"><strong>Long Shot</strong><div><i></i></div><p>Digging a frame out of the scrap</p></div>
 </main>
-<script src="start.js"></script>
-<script src="three.js"></script>
-<script src="sim.js"></script>
-<script src="looks.js"></script>
-<script src="code.js"></script>
-<script src="models.js"></script>
-<script src="garage_models.js"></script><script src="garage2_models.js"></script><script src="roller_model.js"></script>
-<script src="textures.js"></script>
-<script src="dad.js"></script>
-<script src="faces.js"></script>
-<script src="look.js"></script>
-<script src="styles.js"></script>
-<script src="world.js"></script>
-<script src="kitchen.js"></script>
-<script src="roam.js"></script>
-<script src="driver.js"></script>
-<script src="car.js"></script>
-<script src="fx.js"></script>
-<script src="chest.js"></script>
-<script src="trip.js"></script>
-<script src="voice.js"></script>
-<script src="sfx.js"></script>
-<script src="sound.js"></script>
-<script src="panels.js"></script>
-<script src="ui.js"></script>
-<script src="main.js"></script>
+<script>window.FILES = {"danny.js":"f/danny.58b5096aec.js","garden_models.js":"f/garden_models.951c9461ee.js","garden_pics.js":"f/garden_pics.78d5566324.js","home2_models.js":"f/home2_models.05683f8d9b.js","home_models.js":"f/home_models.4f1a27e896.js","home_pics.js":"f/home_pics.f4df0f4870.js","jordan.js":"f/jordan.ebf0e6ac36.js"};</script>
+<script>
+/* If one of the files does not arrive it cannot start, so the page opens itself again. After a few goes it leaves that to him. */
+(function () {
+  var n = +(/[?&]again=(\d+)/.exec(location.search) || [0, 0])[1];
+  function again(k) { location.replace(location.pathname + '?again=' + k); }
+  addEventListener('error', function (e) {
+    var s = e.target, p; if (window.LongShotStop || !s || !(s.tagName === 'SCRIPT' && s.parentNode === document.body || s.tagName === 'LINK' && s.rel === 'stylesheet')) return;
+    window.LongShotStop = true; if (n < 4) return setTimeout(again, [300, 1500, 4000, 8000][n], n + 1);
+    p = document.querySelector('#load p'); if (p) p.textContent = 'Part of the game did not arrive. Tap to try again'; addEventListener('click', function () { again(0); });
+  }, true);
+  addEventListener('load', function () { if (location.search && !window.LongShotStop) history.replaceState(null, '', location.pathname); });
+})();
+</script>
+<script src="f/start.177a9d7515.js"></script>
+<script src="f/three.434f0f9b16.js"></script>
+<script src="f/sim.f6a0b5c26d.js"></script>
+<script src="f/looks.53e56a5334.js"></script>
+<script src="f/code.41b5389c05.js"></script>
+<script src="f/models.843b6b05d9.js"></script>
+<script src="f/garage_models.d82003b694.js"></script><script src="f/garage2_models.da07304403.js"></script><script src="f/roller_model.29cafe86c9.js"></script>
+<script src="f/textures.ab91c89d37.js"></script>
+<script src="f/dad.127d923603.js"></script>
+<script src="f/faces.777c320c00.js"></script>
+<script src="f/look.d1ef85a6c3.js"></script>
+<script src="f/styles.5e567b95ee.js"></script>
+<script src="f/world.4acbe72f59.js"></script>
+<script src="f/kitchen.02ffdbb796.js"></script>
+<script src="f/roam.d86233f8eb.js"></script>
+<script src="f/driver.48f4eebcd8.js"></script>
+<script src="f/car.f3a5925681.js"></script>
+<script src="f/fx.9f46132e28.js"></script>
+<script src="f/chest.ac6dc3dc08.js"></script>
+<script src="f/trip.0b852b6ee2.js"></script>
+<script src="f/voice.f6b241e17e.js"></script>
+<script src="f/sfx.b5da99f8f0.js"></script>
+<script src="f/sound.bff2031e92.js"></script>
+<script src="f/panels.6cc44c433e.js"></script>
+<script src="f/ui.563b12dca3.js"></script>
+<script src="f/main.3f8b1a1f2c.js"></script>
 </body>
 </html>
