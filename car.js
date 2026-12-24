@@ -1,136 +1,147 @@
-/* Long Shot: the car, everything bolted to it, and the machine that launches it. */
+/* Long Shot 2: the wreck, and the thing that fires it. The driver is in driver.js. */
 (function () {
   'use strict';
-  const T = window.THREE, LS = window.LS, Sim = window.Sim, { tierOf, clamp, lerp } = Sim;
+  const T = window.THREE, LS = window.LS, Sim = window.Sim, { tierOf, clamp, lerp, REST, AX } = Sim, rnd = (a, b) => a + Math.random() * (b - a);
 
-  // Where parts bolt on, for each body. x right, y up, z backwards (the car drives towards minus z).
-  const HP = {
-    saloon: { hood: [0, 1.15, -1.28], roof: [0, 1.86, 0.27], deck: [0, 1.16, 1.62], tail: [0, 0.62, 2.16], side: [0, 0.6, 0], nose: [0, 0.56, -2.2], wing: [0.98, 1.06, 0.25], plate: [0, 0.8, 2.175] },
-    pickup: { hood: [0, 1.2, -1.28], roof: [0, 1.95, -0.1], deck: [0, 1.2, 1.62], tail: [0, 0.5, 2.2], side: [0, 0.6, 0], nose: [0, 0.6, -2.34], wing: [1.05, 1.16, 0.5], plate: [0, 0.76, 2.205] },
-    wedge: { hood: [0, 1.0, -1.28], roof: [0, 1.6, 0.2], deck: [0, 1.17, 1.62], tail: [0, 0.6, 2.18], side: [0, 0.6, 0], nose: [0, 0.5, -2.2], wing: [1.0, 1.06, 0.25], plate: [0, 0.89, 2.215] },
-  };
-  const WHEEL = [[0.48, 0.90, 0], [0.53, 0.90, 0.05], [0.55, 0.92, 0.07], [0.78, 1.02, 0.42], [0.68, 0.98, 0.22]]; // radius, half track, body lift
+  // Where things bolt on. x right, y up, z backwards (he drives towards minus z). y = 0 is the ground once all four wheels are on.
+  const HP = { bay: [0, 1.0, -1.25], deck: [0, 1.12, 1.52], hoop: [0, 1.98, 1.30], nose: [0, 0.52, -2.06], side: [0, 0.62, 0.05], seat: [0, 1.2, 0.35], tail: [0, 0.6, 2.1], wheel: [1, 0.4, -1.25], floor: [0, 0.4, 0] };
+  const WHEEL = [[0, 0.95, 0], [0.46, 0.96, 0], [0.46, 0.96, 0], [0.53, 0.92, 0.05], [0.55, 0.94, 0.07], [0.78, 1.04, 0.42], [0.68, 1.00, 0.22]];      // radius, half track, how much they lift him
+  const RUST = [0.55, 0.52, 0.47, 0.40, 0.33, 0.16, 0.14];                 // each better body has less rust on it
 
-  LS.PAINTS = [
-    { name: 'Signal red', a: '#E63B2E', b: '#FBF4E4' }, { name: 'Racing green', a: '#0F6B45', b: '#FFC62B' },
-    { name: 'Sky and orange', a: '#7DBDE8', b: '#F4731C' }, { name: 'Midnight', a: '#1C3F86', b: '#F6F3EC' },
-    { name: 'Sunshine', a: '#FFC01E', b: '#1B1D22' }, { name: 'Tangerine', a: '#F2661B', b: '#F6F3EC' },
-    { name: 'Black and gold', a: '#1A1C21', b: '#E9B03A' }, { name: 'Ice white', a: '#F1EFE8', b: '#2F6FD6' },
-    { name: 'Candy violet', a: '#7B2FC0', b: '#FF8FC0', r: 0.22, m: 0.55, at: 500 }, { name: 'Stealth', a: '#4B5058', b: '#8CFF5A', r: 0.72, m: 0, at: 1200 },
-    { name: 'Mirror chrome', a: '#EEF2F5', b: '#E63B2E', r: 0.05, m: 1, at: 2400 }, { name: 'Solid gold', a: '#F6B73A', b: '#1B1D22', r: 0.13, m: 1, at: 5000 },
-  ];
-
-  const V = (a) => new T.Vector3(...a);
+  LS.PAINTS = LS.Looks.PAINT;
 
   /* ---------- flames: one draw call for all of them ---------- */
   class Flames {
     constructor(scene) {
       const pts = [], n = 12; for (let i = 0; i <= n; i++) { const u = i / n; pts.push(new T.Vector2(Math.max(0.001, Math.pow(1 - u, 0.75) * (0.75 + 1.1 * u * (1 - u) * 2)), u)); }
-      const g = new T.LatheGeometry(pts, 14).rotateX(Math.PI / 2);
+      const g = new T.LatheGeometry(pts, 14).rotateX(Math.PI / 2), U = LS.U;
       const m = new T.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide, uniforms: { uTime: LS.U.uTime, uBend: LS.U.uBend },
-        vertexShader: `varying float vU, vF; varying vec3 vK; uniform float uTime, uBend;
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide, uniforms: { uTime: U.uTime, ...LS.bendU() },
+        vertexShader: `varying float vU, vF; varying vec3 vK; uniform float uTime; ${LS.WIND}
           void main(){ vU = position.z; vK = instanceColor; vec3 p = position; float id = float(gl_InstanceID);
-            p.xy *= 1.0 + 0.16 * sin(uTime * 61.0 + position.z * 11.0 + id * 2.1); p.xy += 0.10 * vU * vec2(sin(uTime * 47.0 + id), cos(uTime * 39.0 + id * 1.7));
+            p.xy *= 1.0 + 0.18 * sin(uTime * 61.0 + position.z * 11.0 + id * 2.1); p.xy += 0.13 * vU * vec2(sin(uTime * 47.0 + id), cos(uTime * 39.0 + id * 1.7));
             vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(p, 1.0); vec3 n = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * vec3(normal.xy, normal.z * 0.2));
             vF = abs(dot(n, normalize(-mvPosition.xyz))); ${LS.BEND} }`,
         fragmentShader: `varying float vU, vF; varying vec3 vK;
-          void main(){ float a = pow(vF, 1.6) * pow(1.0 - vU, 1.15); vec3 c = mix(vec3(1.0, 0.97, 0.86), vK, smoothstep(0.0, 0.55, vU + (1.0 - vF) * 0.55)); gl_FragColor = vec4(c * a * 1.35, 1.0); }`,
+          void main(){ float a = pow(vF, 1.6) * pow(1.0 - vU, 1.15); vec3 c = mix(vec3(1.0, 0.95, 0.78), vK, smoothstep(0.0, 0.5, vU + (1.0 - vF) * 0.6)); gl_FragColor = vec4(c * a * 1.3, 1.0); }`,
       });
       this.m = new T.InstancedMesh(g, m, 28); this.m.frustumCulled = false; this.m.renderOrder = 6;
       for (let i = 0; i < 28; i++) this.m.setColorAt(i, new T.Color('#fff')); scene.add(this.m);
-      this.n = 0; this.L = new T.Matrix4(); this.W = new T.Matrix4(); this.c = new T.Color(); this.q = new T.Quaternion(); this.e = new T.Euler();
+      this.n = 0; this.L = new T.Matrix4(); this.W = new T.Matrix4(); this.c = new T.Color(); this.q = new T.Quaternion(); this.e = new T.Euler(); this.p = new T.Vector3(); this.s = new T.Vector3();
     }
     begin() { this.n = 0; }
     add(parent, x, y, z, r, len, col, rx, ry) {
       if (len < 0.02 || this.n >= 28) return;
-      this.L.compose(new T.Vector3(x, y, z), this.q.setFromEuler(this.e.set(rx || 0, ry || 0, 0)), new T.Vector3(r, r, len));
+      this.L.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx || 0, ry || 0, 0)), this.s.set(r, r, len));
       this.m.setMatrixAt(this.n, this.W.multiplyMatrices(parent.matrixWorld, this.L)); this.m.setColorAt(this.n++, this.c.set(col));
     }
     end() { this.m.count = this.n; this.m.visible = this.n > 0; this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor.needsUpdate = true; }
   }
 
   LS.Car = function (scene) {
-    const mat = LS.toy(true), root = new T.Group(), body = new T.Group(), wheels = [], flames = new Flames(scene);
-    root.add(body); scene.add(root);
-    let tier = {}, kind = 'saloon', hp = HP.saloon, R = 0.48, lift = 0, parts = {}, spin = 0, fan = null, wingsL = null, wingsR = null, fold = 1;
-    let by = 0, bv = 0, bp = 0, bpv = 0, roll = 0, yaw = 0, lastV = 0, drop = 0;
-    const plateC = LS.canvas(440, 128, () => {}), plate = new T.Mesh(new T.PlaneGeometry(0.62, 0.18), LS.bend(new T.MeshStandardMaterial({ map: LS.tex(plateC, { clamp: true }), roughness: 0.45 }), 'plain'));
-    body.add(plate);
-    const glow = new T.Mesh(new T.PlaneGeometry(4.4, 6.6).rotateX(-Math.PI / 2), LS.bend(new T.MeshBasicMaterial({ map: LS.dot(), color: '#48E4FF', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic'));
-    glow.position.y = 0.09; glow.renderOrder = 3; root.add(glow);
+    const mat = LS.toy(true), skin = LS.toy(true, null, false, LS.stickers()), root = new T.Group(), body = new T.Group(), wheels = [], flames = new Flames(scene), V = (a) => new T.Vector3(...a);
+    root.add(body); scene.add(root); const man = LS.Driver(scene, body, mat);
+    let tier = {}, roller = null, mast = null, bend = 0, bendV = 0, R = [0.46, 0.44], parts = {}, spin = 0, fan = null, wingL = null, wingR = null, fold = 1, nudge = 0, shaky = [], pivot = REST, lift = 0, sag = -0.36, pitch0 = 0, clock = 0;
+    let by = 0, bv = 0, bp = 0, bpv = 0, roll = 0, was = null, upF = 0, upR = 0, axS = 0, ayS = 0, azS = 0; const touch = [new T.Vector3(), new T.Vector3()], skid = [];
+    const plateC = LS.canvas(440, 128, () => {}), plate = new T.Mesh(new T.PlaneGeometry(0.60, 0.175), LS.bend(new T.MeshStandardMaterial({ map: LS.tex(plateC, { clamp: true }), roughness: 0.7, side: T.DoubleSide }), 'plain')); plate.castShadow = true;
+    const hang = new T.Group(); plate.position.y = -0.10; hang.add(plate); hang.position.set(0.12, 0.66, 2.13); body.add(hang);
+    const glow = new T.Mesh(new T.PlaneGeometry(4.6, 6.8).rotateX(-Math.PI / 2), LS.bend(new T.MeshBasicMaterial({ map: LS.dot(), color: '#48E4FF', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic')); glow.renderOrder = 3; root.add(glow);
+    const SKIN = /^(hotrod|nosebits|doors|shell_)/, PANEL = /^(frame|nosebits|doors|hoop|stand|perch|bumpers)$/; let own = false;      // own: he has chosen how it looks
+    const mesh = (n, p, parent) => { const m = new T.Mesh(own && PANEL.test(n) ? LS.painted(n) : LS.model(n), SKIN.test(n) ? skin : mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(...p); m.userData.home = m.position.clone(); (parent || body).add(m); m.userData.name = n; return m; };
+    parts.frame = [mesh('frame', [0, 0, 0])];
+    /* ----- the parachute that stops him past the line: an old army one, patched ----- */
+    const chute = (() => {
+      const g = new T.Group(), N = 14, geo = new T.SphereGeometry(1, N * 2, 9, 0, 6.2832, 0, 1.32).rotateX(Math.PI / 2), P0 = geo.attributes.position, R = Sim.rng(4); for (let i = 0; i < P0.count; i++) { const x = P0.getX(i), y = P0.getY(i), a = Math.atan2(y, x), k = 1 + 0.05 * Math.cos(a * N) * Math.hypot(x, y); P0.setX(i, x * k); P0.setY(i, y * k); } geo.computeVertexNormals();
+      const cv = LS.canvas(512, 128, (x, W, H) => { for (let i = 0; i < N; i++) { x.fillStyle = i % 2 ? '#A5341F' : '#D9CCA8'; x.fillRect((i * W) / N, 0, W / N + 1, H); } for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(60,38,18,${R() * 0.22})`; x.beginPath(); x.ellipse(R() * W, R() * H, 4 + R() * 40, 3 + R() * 16, 0, 0, 7); x.fill(); } x.fillStyle = '#6E7A52'; x.fillRect(W * 0.62, H * 0.45, 34, 30); x.strokeStyle = '#1B1712'; x.setLineDash([4, 4]); x.lineWidth = 2; x.strokeRect(W * 0.62 + 2, H * 0.45 + 2, 30, 26); });
+      const cap = new T.Mesh(geo, LS.bend(new T.MeshStandardMaterial({ map: LS.tex(cv, { clamp: false }), side: T.DoubleSide, roughness: 0.95 }), 'plain')); cap.castShadow = true; cap.frustumCulled = false; g.add(cap);
+      const pts = []; for (let i = 0; i < N; i++) { const a = (i / N) * 6.2832, r = Math.sin(1.32), z = Math.cos(1.32); pts.push(0, 0, -2.3, Math.cos(a) * r, Math.sin(a) * r, z); } const lines = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pts, 3)), LS.bend(new T.LineBasicMaterial({ color: '#2A231A' }), 'line')); lines.frustumCulled = false; g.add(lines);
+      g.visible = false; root.add(g); let k = 0, kv = 0, fall = 0, t = 0;
+      return { step(run, dt, o) {
+        const on = o.chute ? 1 : 0; if (!on && k < 0.01) { g.visible = false; k = kv = fall = 0; return; } t += dt; kv += ((on - k) * 210 - kv * 13) * Math.min(dt, 0.03); k = clamp(k + kv * Math.min(dt, 0.03), 0, 1.35); if (!on) k = Math.max(0, k - dt * 6); fall += ((run.v < 4 ? 1 : 0) - fall) * Math.min(1, dt * 2.2);
+        g.visible = k > 0.02; const q = 1.75 * k, e = 1 - fall; cap.scale.set(q * (1 + fall * 0.25), q * (1 - fall * 0.55), q * (0.95 - fall * 0.35)); lines.scale.set(q * (1 + fall * 0.25), q * (1 - fall * 0.55), q); g.position.set(Math.sin(t * 2.1) * 0.35 * e, lerp(1.35 + Math.sin(t * 3.3) * 0.22, 0.15 - pivot + REST, fall), 2.0 + q * 2.3); g.rotation.set(Math.sin(t * 3.3) * 0.06 * e - fall * 0.35, Math.sin(t * 2.1) * 0.10 * e, Math.sin(t * 1.7) * 0.2);
+      } };
+    })();
 
-    const mesh = (n, p, parent) => { const m = new T.Mesh(LS.model(n), mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(...p); m.userData.home = m.position.clone(); (parent || body).add(m); m.userData.name = n; return m; };
-
+    // where the number plate hangs: on whichever bumper he has bought, or off the frame
+    const TAG = { sleeper: [0, 0.67, 2.385], tyres: [0, 0.675, 2.20], chrome: [0, 0.665, 2.335], bull: [0, 0.665, 2.345], spikes: [0, 0.675, 2.20], gold: [0, 0.525, 2.235] };
     function build(save, only) {
-      for (const k in parts) for (const m of parts[k]) m.removeFromParent();
-      for (const w of wheels) w.removeFromParent(); wheels.length = 0; if (wingsL) { wingsL.removeFromParent(); wingsR.removeFromParent(); wingsL = wingsR = null; } fan = null;
-      kind = HP[save.car] ? save.car : 'saloon'; hp = HP[kind]; parts = {}; tier = {};
-      for (const id of Sim.UP_IDS) tier[id] = tierOf((save.up && save.up[id]) | 0);
-      if (only) for (const id in tier) if (!(id in only)) tier[id] = 0; else tier[id] = only[id];
-      const t = tier, P = (id, n, at, parent) => { const m = mesh(n, hp[at] || at, parent); (parts[id] = parts[id] || []).push(m); return m; };
-      const [r, x, up] = WHEEL[t.wheels]; R = r; lift = up;
-      parts.body = [mesh('car_' + kind, [0, 0, 0])];
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const w = new T.Group(), s = mesh('wheel_' + t.wheels, [0, 0, 0], w); if (sx < 0) s.rotation.y = Math.PI;
-        w.position.set(sx * x, r, sz * 1.25); w.userData = { front: sz < 0, home: w.position.clone(), sx }; root.add(w); wheels.push(w);
-      }
-      parts.wheels = wheels.slice(); if (t.wheels >= 2) P('wheels', 'flares', [0, 0, 0]);
-      if (t.wheels === 3) P('wheels', 'lift', [0, 0.78, 0], root);
-      if (t.engine >= 1) P('engine', t.engine === 1 ? 'eng1' : 'eng2', 'hood');
-      if (t.engine >= 1 && t.engine <= 2) P('engine', 'pipes', 'tail');
-      if (t.engine >= 3) P('engine', 'zoomies', 'hood');
-      if (t.engine >= 4) { P('engine', 'jet', 'deck'); fan = P('engine', 'fan', [hp.deck[0], hp.deck[1] + 0.52, hp.deck[2] - 0.2]); }
-      if (t.battery) P('battery', 'bat' + t.battery, 'side');
-      if (t.wings) P('wings', 'wing' + Math.min(3, t.wings), 'deck');
-      if (t.wings >= 4) for (const s of [1, -1]) { const g = new T.Group(); g.position.set(s * hp.wing[0], hp.wing[1], hp.wing[2]); g.scale.x = s; const m = mesh('jetwing', [0, 0, 0], g); body.add(g); parts.wings.push(m); if (s > 0) wingsR = m; else wingsL = m; }
-      if (t.rocket) P('rocket', 'rkt' + t.rocket, 'roof');
-      if (t.coins === 1) P('coins', 'mag1', 'nose'); if (t.coins >= 2) P('coins', 'scoop', 'nose'); if (t.coins >= 3) P('coins', 'mag2', 'nose'); if (t.coins >= 4) P('coins', 'crest', 'nose');
-      plate.position.set(...hp.plate); body.position.y = lift;
-      paint(save); letter(save.plate);
-      glow.material.color.set(t.wheels === 4 || t.battery >= 3 ? '#48E4FF' : '#FF8A2B');
+      for (const k in parts) if (k !== 'frame') for (const m of parts[k]) m.removeFromParent(); parts = { frame: parts.frame };
+      for (const w of wheels) w.removeFromParent(); wheels.length = 0; if (wingL) { wingL.removeFromParent(); wingR.removeFromParent(); wingL = wingR = null; } fan = null; tier = {}; shaky = [];
+      for (const id of Sim.UP_IDS) tier[id] = only ? only[id] | 0 : tierOf(id, (save.up && save.up[id]) | 0); const K = LS.Looks, wear = Object.assign(K.fresh(), save.wear), pickOf = (k) => { const q = K.KIND[k][wear[k]]; return q ? q.id : ''; }, shell = LS.has('shell_' + pickOf('car')) ? pickOf('car') : ''; roller = null; mast = null; own = !!((save.paint | 0) || wear.finish || wear.deco); for (const m of parts.frame || []) if (m.userData.name === 'frame') m.geometry = own ? LS.painted('frame') : LS.model('frame');
+      const t = tier, P = (id, n, at, parent) => { const m = mesh(n, HP[at] || at || [0, 0, 0], parent); (parts[id] = parts[id] || []).push(m); return m; }, loose = (m, k) => { shaky.push([m, k, shaky.length * 1.7]); return m; }, both = (id, n, x, y, z) => { for (const s of [1, -1]) { const m = P(id, n, [s * x, y, z]); m.scale.x = s; loose(m, 0.10); } };
+      const [r, x, up] = WHEEL[t.wheels]; lift = up; R = t.wheels > 2 ? [r, r] : [0.46, 0.44];
+      if (t.wheels) for (const back of [1, 0]) { if (!back && t.wheels < 2) break; for (const sx of [1, -1]) {
+        const w = new T.Group(), rr = R[back ? 0 : 1], s = mesh(t.wheels > 2 ? 'wheel_' + (t.wheels - 2) : back ? 'barrow' : 'pramwheel', [0, 0, 0], w); s.scale.x = sx; w.position.set(sx * (t.wheels > 2 ? x : back ? 0.96 : 0.94), rr, back ? 1.25 : -1.25); w.userData = { front: !back, home: w.position.clone(), sx, r: rr, wob: t.wheels < 3 ? 0.10 : 0 }; root.add(w); wheels.push(w); (parts.wheels = parts.wheels || []).push(w);
+      } }
+      const bump = t.body >= 2 && LS.has('bmp_' + pickOf('bump')) ? pickOf('bump') : ''; if (shell) loose(P('body', 'shell_' + shell), 0.008);
+      else if (t.body < 5) P('body', t.body ? 'armchair' : 'crateseat'); else P('body', bump ? 'hotrod_bare' : 'hotrod');
+      hang.position.set(...(TAG[bump] || [0.12, 0.66, 2.13])); if (bump) loose(P('body', 'bmp_' + bump), 0.02); else if (t.body >= 2 && t.body < 5) loose(P('body', 'bumpers'), 0.02); if (t.body >= 6 && LS.has('roller')) { P('body', 'yoke'); roller = P('body', 'roller', [0, 0.68, -3.02]); }
+      if (!shell && t.body >= 3 && t.body < 5) { loose(P('body', 'nosebits'), 0.02); if (own) for (const s of [1, -1]) { const m = new T.Mesh(LS.painted('mudguard', [s * 0.95, 0.46, -1.25, s]), skin); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData = { home: m.position.clone(), name: 'mudguard' }; body.add(m); parts.body.push(m); loose(m, 0.03); } else both('body', 'mudguard', 0.95, 0.46, -1.25); } if (!shell && t.body === 4) loose(P('body', 'doors'), 0.03);
+      if (t.engine === 1) loose(P('engine', 'mower'), 0.05); if (t.engine === 2) loose(P('engine', 'v8'), 0.02); if (t.engine >= 3) { P('engine', 'v8b'); loose(P('engine', 'eng2', [0, 1.12, -1.28]), 0.012); } if (t.engine >= 4) P('engine', 'zoomies', [0, 1.05, -1.28]);
+      if ((t.engine >= 5 || t.wings === 1 || t.wings === 2 || t.wings === 3) && t.body < 5) P(t.wings ? 'wings' : 'engine', 'stand');
+      if (t.engine >= 5) { P('engine', 'jet', [0, 1.06, 1.62]); fan = P('engine', 'fan', [0, 1.58, 1.42]); }
+      if (t.fuel === 1) P('fuel', 'jerry'); if (t.fuel === 2) P('fuel', 'drums'); if (t.fuel >= 3) P('fuel', 'bat' + t.fuel, 'side');
+      if (t.wings === 1) loose(P('wings', 'plankwing', [0, 1.14, 1.40]), 0.09); if (t.wings === 2 || t.wings === 3) loose(P('wings', 'wing' + t.wings, [0, 1.12, 1.42]), 0.02);
+      if (t.wings >= 4) for (const s of [1, -1]) { const g = new T.Group(); g.position.set(s * 0.92, 1.10, 0.62); g.scale.x = s; const m = mesh('jetwing', [0, 0, 0], g); body.add(g); (parts.wings = parts.wings || []).push(m); if (s > 0) wingR = m; else wingL = m; }
+      nudge = t.rocket === 1 && pickOf('hat') ? 0.22 : 0; if (t.rocket) { P('rocket', 'hoop'); P('rocket', 'rkt' + t.rocket, [HP.hoop[0], HP.hoop[1], HP.hoop[2] + nudge]); }      // room for the brim of his hat
+      if (roller) { if (t.coins) loose(P('coins', t.coins > 2 ? 'mag2' : 'mag1', [0, 1.80, -2.16]), 0.05); }      // the drum is where the shovel was, so the magnet goes up on the sign
+      else { if (t.coins === 1) loose(P('coins', 'mag1', 'nose'), 0.08); if (t.coins >= 2 && !bump) loose(P('coins', 'scoop', 'nose'), 0.03); if (t.coins >= 3) P('coins', 'mag2', 'nose'); if (t.coins >= 4) P('coins', 'crest', [0, 0.72, -1.70]); }
+      const high = t.rocket >= 4 || (t.body >= 5 && (t.engine >= 5 || t.rocket >= 2)); man.g.position.y = high ? 1.05 : 0; if (high) loose(P('body', 'perch'), 0.02);      // a bar stool on a ram, or nobody would see him over all that
+      const top = pickOf('top'); if (LS.has('aerial')) { mast = new T.Group(); mast.position.set(...(t.wings >= 3 || t.rocket >= 2 ? [0.66, 0.66, -1.80] : [0.62, 0.66, 1.78])); body.add(mast); (parts.top = parts.top || []).push(mast); if (top && LS.has('top_' + top)) { mesh('aerial', [0, 0, 0], mast); const q = mesh('top_' + top, [0, 1.70, 0], mast); q.userData.top = true; } else mast.visible = false; }
+      man.wear(pickOf('hat')); paint(save); letter(save.plate); glow.material.color.set(t.wheels === 6 || t.fuel >= 3 ? '#48E4FF' : '#FF8A2B');
     }
+    // Colour, finish and stickers. "As found" is the paint the car came with, rust and all, getting tidier as the body does.
     function paint(save) {
-      const p = LS.PAINTS[save.paint] || LS.PAINTS[0]; LS.U.uPaint.value.set(p.a); LS.U.uPaint2.value.set(p.b); LS.U.uFinish.value.set(p.r === undefined ? 0.2 : p.r, p.m || 0, tier.coins >= 4 ? 1 : 0, 1);
+      const K = LS.Looks, w = Object.assign(K.fresh(), save.wear), p = K.PAINT[save.paint] || K.PAINT[0], f = K.FINISH[w.finish] || K.FINISH[0], U = LS.U, gold = tier.coins >= 4 ? 1 : 0; LS.dress(p, f, gold, RUST[tier.body | 0]); const d = K.DECO[w.deco]; LS.sticker(d ? d.id : '', p); void U;
     }
     function letter(text) {
-      const x = plateC.getContext('2d'); x.fillStyle = '#FFCF24'; x.fillRect(0, 0, 440, 128); x.strokeStyle = '#1B1D22'; x.lineWidth = 7; x.strokeRect(7, 7, 426, 114);
-      x.fillStyle = '#15171B'; x.font = '88px "Days One", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((text || 'DAD 1').toUpperCase(), 220, 70, 392); plate.material.map.needsUpdate = true;
+      const x = plateC.getContext('2d'), Q = Sim.rng(9); x.fillStyle = '#D9A928'; x.fillRect(0, 0, 440, 128); x.strokeStyle = '#1B1712'; x.lineWidth = 6; x.strokeRect(8, 8, 424, 112); x.fillStyle = '#1B1712'; x.font = '92px Stencil, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((text || 'DAD 1').toUpperCase(), 220, 70, 392);
+      for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Q() < 0.6 ? '96,44,18' : '60,40,22'},${Q() * 0.5})`; x.beginPath(); x.ellipse(Q() * 440, Q() < 0.5 ? Q() * 26 : 128 - Q() * 34, 2 + Q() * 20, 1 + Q() * 9, 0, 0, 7); x.fill(); } plate.material.map.needsUpdate = true;
     }
 
+    // Feels where the ground is under one axle, so the wheels stay on it while the body moves.
+    const HANG = REST - 0.1144; function gapAt(run, a) { const c = Math.cos(run.th), n = Math.sin(run.th), px = run.s + c * a + n * HANG, py = run.y + n * a - c * HANG; return run.track.ground(px, run.x) - py + 0.1144; }
+
     function update(run, dt, o) {
-      const { track } = run, s = run.s, v = run.v, sl = run.air ? 0 : clamp((track.ground(s + 1.2, run.x) - track.ground(s - 1.2, run.x)) / 2.4, -0.9, 0.9);
-      const air = run.air, accel = clamp((v - lastV) / Math.max(dt, 1e-3), -60, 60); lastV = v;
-      // springs: the body squats, dives, leans and bounces over the wheels
-      bv += (-by * 190 - bv * 13) * dt; by = clamp(by + bv * dt, -0.24, 0.2);
-      bpv += ((clamp(accel, -40, 34) * 0.0021 - bp) * 130 - bpv * 13) * dt; bp += bpv * dt;
-      roll += (clamp(run.vx * -0.016, -0.2, 0.2) - roll) * Math.min(1, dt * 10); yaw += (clamp(Math.atan2(run.vx, Math.max(v, 12)) * 0.95, -0.55, 0.55) - yaw) * Math.min(1, dt * 14);
-      const aim = air ? clamp(run.vy / Math.max(v, 20), -0.5, 0.42) : Math.atan(sl); drop += (aim - drop) * Math.min(1, dt * (air ? 5 : 22));
-      root.position.set(run.x, run.y + (o.hop || 0), -s); root.rotation.set(drop, -yaw + (o.turn || 0), air ? roll * 1.6 : 0, 'YXZ');
-      const hum = v > 2 && !air ? Math.sin(run.t * 90) * 0.006 * Math.min(1, v / 40) : 0;
-      body.position.y = lift + by + hum + (air ? 0.07 : 0); body.rotation.set(bp + (o.squat || 0), 0, roll * 0.8);
-      spin -= (v / R) * dt + (o.revs || 0) * dt; const steer = clamp(-(run.tx - run.x) * 0.16, -0.42, 0.42);
-      for (const w of wheels) { w.children[0].rotation.x = spin; w.rotation.y = w.userData.front && run.phase === 'drive' ? steer : 0; w.position.y = w.userData.home.y - (air ? 0.09 : 0); }
-      if (fan) fan.rotation.z += dt * (6 + v * 0.7 + (o.revs || 0));
-      if (wingsR) { fold += ((air || o.show === 'wings' ? 0 : 1) - fold) * Math.min(1, dt * 7); const a = lerp(-0.10, 1.34, fold); wingsR.rotation.z = wingsL.rotation.z = a; }
-      // fire
+      if (o.show) for (const m of parts[o.show] || []) { m.position.copy(m.userData.home); m.rotation.z = 0; }      // a new part on its way in starts each frame from where it belongs
+      clock += dt; const s = run.s, v = run.v, air = run.air ? run.airT : 0, drive = run.phase === 'drive', d3 = Math.max(dt, 1 / 240);
+      // what the driver feels, from how the car's speed has changed
+      if (!was || o.cut) was = { v, vx: run.vx, vy: run.vy }; const k = Math.min(1, dt * 26), ax = clamp((run.vx - was.vx) / d3, -60, 60), ay = clamp((run.vy - was.vy) / d3, -70, 90), az = clamp((v - was.v) / d3, -70, 70); was.v = v; was.vx = run.vx; was.vy = run.vy; axS += (ax - axS) * k; ayS += (ay - ayS) * k; azS += (az - azS) * k;
+      const none = tier.wheels === 0, one = tier.wheels === 1, held = !drive; pivot += ((run.air ? 1.02 : REST) - pivot) * Math.min(1, dt * 9);
+      const want = none ? -0.36 : one ? -0.16 : 0, tilt = one ? -0.119 : 0, q = Math.min(1, dt * 7); sag += (want - sag) * q; pitch0 += (tilt - pitch0) * q;
+      bv += (-by * 190 - bv * 11) * dt; by = clamp(by + bv * dt, -0.24, 0.24); bpv += (-bp * 130 - bpv * 11) * dt; bp += bpv * dt;
+      const gF = run.air ? -0.11 : clamp(gapAt(run, AX), -0.11, 0.24), gR = run.air ? -0.11 : clamp(gapAt(run, -AX), -0.11, 0.24), w = Math.min(1, dt * 40); upF += (gF - upF) * w; upR += (gR - upR) * w;
+      const lay = run.air ? 0 : Math.atan(clamp(run.side || 0, -0.7, 0.7)), hurt = run.air && run.tumble > 0; roll += (lay + clamp(axS * 0.0042, -0.13, 0.13) + (run.air ? clamp(run.vx * -0.022, -0.3, 0.3) : 0) - roll) * Math.min(1, dt * 11);
+      const rattle = (none ? 1 : one ? 0.7 : tier.wheels === 2 ? 0.45 : 0.2) * (run.air ? 0.2 : 1), hum = (v > 2 && !run.air ? Math.sin(clock * 83) * 0.012 * rattle * Math.min(1, v / 18) : 0) + (tier.engine && (held || run.bat > 0) ? Math.sin(clock * (tier.engine === 1 ? 74 : 97)) * (tier.engine === 1 ? 0.011 : 0.005) * (1 + (o.revs || 0) * 0.03) : 0);
+      const dig = none ? Math.max(0, Math.min(upF, upR)) : 0; root.position.set(run.x, run.y + pivot - REST + dig, -s); root.rotation.set(run.th + (hurt ? 0 : 0), -run.yaw, roll, 'YXZ');
+      body.position.y = -pivot + lift + sag + by + hum; body.rotation.set(pitch0 + bp + (o.squat || 0), 0, 0);
+      spin += v * dt + (o.revs || 0) * dt * 0.4; const steer = clamp(-(run.jx || 0) * 0.46, -0.46, 0.46);
+      for (const [i, m] of wheels.entries()) { const u = m.userData; m.children[0].rotation.x = -spin / u.r; m.rotation.y = u.front && drive ? steer : 0; m.rotation.z = u.wob ? Math.sin((spin / u.r) * 1.0 + i * 1.9) * u.wob * Math.min(1, v / 9) : 0; m.position.set(u.home.x, u.home.y - pivot + clamp(u.front ? upF : upR, -0.11, 0.24), u.home.z); }
+      for (const [m, a, p] of shaky) { const n = Math.min(1, v / 22) * (run.air ? 0.35 : 1) + (o.revs || 0) * 0.012; m.rotation.z = (Math.sin(clock * 39 + p) * 0.6 + Math.sin(clock * 61 + p * 2)) * a * 0.5 * n; m.rotation.x = Math.sin(clock * 47 + p * 3) * a * 0.3 * n; }
+      hang.rotation.set(clamp(-azS * 0.012, -0.7, 0.9) + (run.air ? 0.35 * Math.sin(clock * 9) : 0), 0, 0.10 + Math.sin(clock * 31) * 0.06 * Math.min(1, v / 20));
+      if (roller) roller.rotation.x = -spin / 0.68;
+      if (mast && mast.visible) { bendV += (-bend * 160 - bendV * 5 + azS * 1.1 - ayS * 0.25) * Math.min(dt, 0.02); bend = clamp(bend + bendV * Math.min(dt, 0.02), -0.7, 0.7); mast.rotation.set(-bend * 0.5, 0, Math.sin(clock * 23) * 0.05 * Math.min(1, v / 20) + clamp(axS * 0.006, -0.3, 0.3)); }
+      chute.step(run, dt, o); if (fan) fan.rotation.z += dt * (6 + v * 0.7 + (o.revs || 0)); if (wingR) { fold += ((run.air || o.show === 'wings' ? 0 : 1) - fold) * Math.min(1, dt * 7); wingR.rotation.z = wingL.rotation.z = lerp(-0.08, 1.22, fold); }
+      man.floor(run.track.ground(s, run.x)); man.update({ jx: run.jx || 0, air: Math.max(air, run.tumble > 0 ? 1 : 0), v, vy: run.vy, ax: axS, ay: ayS, az: azS, wild: run.tumble > 0, pull: o.pull || 0, rough: run.air ? 0.1 : rattle, mood: o.mood || '', still: !!o.still, look: o.look || 0 }, dt);
       root.updateMatrixWorld(true);
-      const on = run.phase === 'drive' && run.bat > 0 && !run.done, k = (on ? 0.35 + 0.65 * clamp(v / run.st.top, 0, 1) : 0) + (o.revs ? 0.5 : 0) + (run.shove > 0 ? 0.5 : 0), burn = run.burn > 0 ? Math.min(1, run.burn * 5) : 0;
-      flames.begin();
-      if (tier.engine >= 3) for (const sx of [-1, 1]) for (const y of [0.40, 0.17, -0.06, -0.29]) flames.add(body, sx * 1.3, hp.hood[1] + 0.76, hp.hood[2] - y + 0.6, 0.085, 0.55 * k * (0.7 + 0.3 * Math.sin(run.t * 50 + y * 30)), '#FF6A1A', 0.75, sx * 0.5);
-      else if (tier.engine >= 1) for (const sx of [-0.62, -0.42, 0.42, 0.62]) flames.add(body, sx, hp.tail[1] - 0.2, hp.tail[2] + 0.16, 0.07, 0.5 * Math.max(0, k - 0.35) * tier.engine, '#FF7A1F', 0.1);
-      if (tier.engine >= 4) flames.add(body, 0, hp.deck[1] + 0.52, hp.deck[2] + 1.3, 0.3, (1.2 + 2.2 * k) * (k > 0 ? 1 : 0), '#3FA8FF');
-      const rk = hp.roof, F = [[], [[0, 0.24, 0.52, 0.12]], [[-0.56, 0.28, 0.72, 0.15], [0.56, 0.28, 0.72, 0.15]], [[-0.56, 0.34, 0.74, 0.2], [0.56, 0.34, 0.74, 0.2]], [[0, 0.5, 1.34, 0.34], [-0.58, 0.32, 1.2, 0.17], [0.58, 0.32, 1.2, 0.17]]][tier.rocket] || [];
-      if (burn) { if (F.length) for (const [x, y, z, r] of F) flames.add(body, x, rk[1] + y, rk[2] + z, r, (2.6 + tier.rocket * 0.7) * burn, '#FF7A1F'); else flames.add(body, 0, 0.9, 2.3, 0.26, 3 * burn, '#FF7A1F'); }
-      flames.end();
-      const g = (tier.wheels === 4 ? 0.55 : tier.battery >= 3 ? 0.35 : 0) * (air ? 0.4 : 1) + burn * 0.5; glow.material.opacity = g; glow.visible = g > 0.01; glow.position.y = 0.1; glow.rotation.x = 0;
+      for (let i = 0; i < 2; i++) { const m = wheels[i]; if (m) touch[i].setFromMatrixPosition(m.matrixWorld); else body.localToWorld(touch[i].set(i ? -0.46 : 0.46, 0.33, 1.7)); }
+      // fire
+      const on = drive && run.bat > 0 && !run.done, kf = (on ? 0.35 + 0.65 * clamp(v / Math.max(20, run.st.top), 0, 1) : 0) + (o.revs ? 0.5 : 0) + (run.shove > 0 ? 0.5 : 0), burn = run.burn > 0 ? Math.min(1, run.burn * 5) : 0, e = tier.engine; flames.begin();
+      if (e >= 4) for (const sx of [-1, 1]) for (const y of [0.40, 0.17, -0.06, -0.29]) flames.add(body, sx * 1.3, 1.81, -0.68 - y, 0.085, 0.6 * kf * (0.7 + 0.3 * Math.sin(clock * 50 + y * 30)), '#FF6A1A', 0.75, sx * 0.5);
+      else if (e >= 2) for (const sx of [-1, 1]) for (const z of [-1.55, -1.25, -0.95]) flames.add(body, sx * 0.70, 0.80, z, 0.055, 0.34 * Math.max(0, kf - 0.45) * (0.6 + 0.4 * Math.sin(clock * 44 + z * 20)), '#FF7A1F', 0.2, sx * 1.2);
+      if (e >= 5) flames.add(body, 0, 1.58, 2.90, 0.3, (1.2 + 2.2 * kf) * (kf > 0 ? 1 : 0), '#4AA6FF');
+      const rk = HP.hoop, F = [[], [[0, 0.24, 0.55 + nudge, 0.12]], [[-0.56, 0.28, 0.84, 0.15], [0.56, 0.28, 0.84, 0.15]], [[-0.56, 0.34, 0.76, 0.2], [0.56, 0.34, 0.76, 0.2]], [[0, 0.5, 1.34, 0.34], [-0.58, 0.32, 1.2, 0.17], [0.58, 0.32, 1.2, 0.17]]][tier.rocket] || [];
+      if (burn) { if (F.length) for (const [x, y, z, r] of F) flames.add(body, x, rk[1] + y, rk[2] + z, r, (2.8 + tier.rocket * 0.8) * burn, '#FF7A1F'); else flames.add(body, 0, 0.9, 2.3, 0.26, 3.2 * burn, '#FF7A1F'); } flames.end();
+      const gl = (tier.wheels === 6 ? 0.55 : tier.fuel >= 3 ? 0.35 : 0) * (run.air ? 0.4 : 1) + burn * 0.5; glow.material.opacity = gl; glow.visible = gl > 0.01; glow.position.y = 0.09 - pivot;
     }
 
     return {
-      root, body, mat, build, paint, letter, update, wheels, tier: () => tier, parts: () => parts, hp: () => hp, lift: () => lift,
-      kick(n) { bv -= n; }, pitch(n) { bpv += n; },
-      spot(at) { return body.localToWorld(V(hp[at] || at)); },
-      settle() { by = bv = bp = bpv = roll = yaw = drop = 0; lastV = 0; },
+      root, body, mat, skin, man, build, paint, letter, update, wheels, touch, tier: () => tier, parts: () => parts,
+      // the corners of the frame that drag along the ground until he has wheels to hold them up
+      skids() { skid.length = 0; if (tier.wheels > 1) return skid; const z = tier.wheels ? [-1.95] : [-1.9, 1.75]; for (const a of z) for (const x of [-0.5, 0.5]) skid.push(body.localToWorld(V([x, 0.32, a]))); return skid; },
+      kick(n) { bv -= n; man.jolt(n * 0.5); }, pitch(n) { bpv += n; }, crash(v) { man.throwCap(v); man.dizzy(1.5); }, dizzy(t) { man.dizzy(t); },
+      spot(at) { return body.localToWorld(V(HP[at] || at)); }, HP, get crown() { return [0, 2.5 + man.g.position.y, 0.35]; }, get tip() { return mast ? [mast.position.x, 2.3, mast.position.z] : [0.62, 2.3, 1.78]; },
+      settle() { by = bv = bp = bpv = roll = upF = upR = axS = ayS = azS = 0; was = null; pivot = REST; man.settle(); }, snap() { sag = tier.wheels === 0 ? -0.36 : tier.wheels === 1 ? -0.16 : 0; pitch0 = tier.wheels === 1 ? -0.119 : 0; },
     };
   };
 
@@ -142,11 +153,11 @@
       for (let i = 0; i < n - 1; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + ((j + 1) % sides); ix.push(a, b, a + sides, b, b + sides, a + sides); }
       g.setIndex(ix); this.m = new T.Mesh(g, mat); this.m.frustumCulled = false; this.d = new T.Vector3(); this.u = new T.Vector3(); this.w = new T.Vector3();
     }
-    set(pts, r) {
-      const { n, k, d, u, w } = this, P = this.m.geometry.attributes.position, N = this.m.geometry.attributes.normal;
+    set(pts, r, flat) {      // flat: squashed like an old inner tube
+      const { n, k, d, u, w } = this, P = this.m.geometry.attributes.position, N = this.m.geometry.attributes.normal, h = flat || 1;
       for (let i = 0; i < n; i++) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; d.subVectors(b, a).normalize(); u.set(0, 1, 0); if (Math.abs(d.y) > 0.95) u.set(1, 0, 0); w.crossVectors(d, u).normalize(); u.crossVectors(w, d);
-        for (let j = 0; j < k; j++) { const q = (j / k) * 6.2832, c = Math.cos(q), s = Math.sin(q), x = w.x * c + u.x * s, y = w.y * c + u.y * s, z = w.z * c + u.z * s, o = i * k + j; P.setXYZ(o, pts[i].x + x * r, pts[i].y + y * r, pts[i].z + z * r); N.setXYZ(o, x, y, z); }
+        for (let j = 0; j < k; j++) { const q = (j / k) * 6.2832, c = Math.cos(q) * h, s = Math.sin(q), x = w.x * c + u.x * s, y = w.y * c + u.y * s, z = w.z * c + u.z * s, o = i * k + j; P.setXYZ(o, pts[i].x + x * r, pts[i].y + y * r, pts[i].z + z * r); N.setXYZ(o, x, y, z); }
       }
       P.needsUpdate = N.needsUpdate = true;
     }
@@ -155,40 +166,41 @@
   const HOOK = [[-0.42, 3.0], [-0.55, 3.4], [-0.72, 3.4], [-1.05, 2.5], [-0.95, 3.5]], X0 = 7.75;
   LS.Launcher = function (scene) {
     const mat = LS.toy(false), g = new T.Group(), rows = []; scene.add(g);
-    const rubber = LS.bend(new T.MeshStandardMaterial({ color: '#E2392B', roughness: 0.5 }), 'plain'), glowM = LS.bend(new T.MeshBasicMaterial({ color: '#48E4FF', transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic'), haloM = LS.bend(new T.MeshBasicMaterial({ color: '#1E7FFF', transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic');
-    const N = 34, band = new Tube(N, 10, rubber); band.m.castShadow = true; g.add(band.m);
+    const rubber = LS.bend(new T.MeshStandardMaterial({ color: '#2A2622', roughness: 0.62 }), 'plain'), glowM = LS.bend(new T.MeshBasicMaterial({ color: '#48E4FF', transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic'), haloM = LS.bend(new T.MeshBasicMaterial({ color: '#1E7FFF', transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false, fog: false }), 'basic');
+    const N = 34, bands = [new Tube(N, 10, rubber), new Tube(N, 10, rubber)]; for (const b of bands) { b.m.castShadow = true; g.add(b.m); }
     const beams = []; for (let i = 0; i < 8; i++) { const a = new Tube(12, 5, glowM), b = new Tube(12, 5, haloM); a.m.renderOrder = b.m.renderOrder = 5; g.add(a.m, b.m); beams.push([a, b]); }
-    let tier = -1, zr = 2.4, zv = 0, py = 1, heat = 0, flick = 0;
-    const pts = Array.from({ length: N }, () => new T.Vector3()), bp = Array.from({ length: 12 }, () => new T.Vector3());
+    let tier = -1, zr = 2.4, zv = 0, py = 0.8, heat = 0, flick = 0, gy = 0;
+    let away = false; const pts = Array.from({ length: N }, () => new T.Vector3()), bp = Array.from({ length: 12 }, () => new T.Vector3());
     function build(t) {
       if (t === tier) return; tier = t; for (const m of rows) m.removeFromParent(); rows.length = 0;
       for (const z of t === 3 ? [0, -11, -22] : [0]) for (const s of [1, -1]) { const h = new T.Group(); h.position.set(s * X0, 0, z); h.scale.x = s; const m = new T.Mesh(LS.model('sling_' + t), mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; h.add(m); h.userData.home = h.position.clone(); g.add(h); rows.push(h); }
-      band.m.visible = t < 3; rubber.color.set(['#E2392B', '#F47B20', '#FFC62B'][t] || '#fff'); glowM.color.set(t === 4 ? '#F3C6FF' : '#7FF0FF'); haloM.color.set(t === 4 ? '#B53BFF' : '#1E9BFF');
+      for (const b of bands) b.m.visible = t < 3; rubber.color.set(['#25211D', '#7A2A1A', '#B98A1E'][t] || '#fff'); glowM.color.set(t === 4 ? '#F3C6FF' : '#7FF0FF'); haloM.color.set(t === 4 ? '#B53BFF' : '#1E9BFF');
     }
     function update(run, dt, pull) {
-      g.visible = run.s < 130; if (!g.visible) return;
-      const held = run.phase === 'sling', [hx, hy] = HOOK[Math.max(0, tier)], back = -run.s + 2.42;
+      g.visible = run.s < 130 && !away; if (!g.visible) return;
+      const held = run.phase === 'sling', [hx, hy] = HOOK[Math.max(0, tier)], back = -run.s + 2.3; gy = run.track.ground(0, X0) - 0.16; for (const h of rows) h.userData.home.y = run.track.ground(-h.position.z, X0) - 0.16;
       heat += ((held ? pull : 0) - heat) * Math.min(1, dt * (held ? 9 : 5)); flick += dt;
       if (tier < 3) {
-        if (held) { zr = back; zv = -run.v; py += (1.0 - py) * Math.min(1, dt * 20); } else { zv += (-(zr - 0.4) * 520 - zv * 7) * dt; zr = clamp(zr + zv * dt, -6, 8); py += (hy - 0.5 - py) * Math.min(1, dt * 9); }
-        const w = held ? 0.86 : 0.86 + Math.min(3, Math.max(0, 1 - Math.abs(zr) / 3)) * 2.2, cx = held ? run.x : run.x * Math.max(0, 1 - run.s / 20);
-        for (let i = 0; i < N; i++) {
-          const u = i / (N - 1), p = pts[i], q = Math.abs(u - 0.5) * 2, side = u < 0.5 ? -1 : 1;           // q: 0 at the pouch, 1 at the hooks
-          const e = clamp((q - 0.2) / 0.8, 0, 1), hum = Math.sin(e * 3.14) * Math.sin(flick * 60 + side) * 0.05 * heat;
-          p.set(lerp(cx + side * w * Math.min(1, q / 0.2), side * (X0 + hx), e), lerp(py, hy, e) + hum, lerp(zr + (e === 0 ? 0.10 * Math.cos((q / 0.2) * 1.5708) : 0), 0, e));
+        if (held) { zr = back; zv = -run.v; py += (0.62 - py) * Math.min(1, dt * 20); } else { zv += (-(zr - 0.4) * 520 - zv * 6) * dt; zr = clamp(zr + zv * dt, -6, 8); py += (hy - 0.9 - py) * Math.min(1, dt * 9); }
+        const w = held ? 0.80 : 0.80 + Math.min(3, Math.max(0, 1 - Math.abs(zr) / 3)) * 2.2, cx = held ? run.x : run.x * Math.max(0, 1 - run.s / 20);
+        for (const [n, b] of bands.entries()) {
+          for (let i = 0; i < N; i++) {
+            const u = i / (N - 1), p = pts[i], q = Math.abs(u - 0.5) * 2, side = u < 0.5 ? -1 : 1, e = clamp((q - 0.2) / 0.8, 0, 1), hum = Math.sin(e * 3.14) * Math.sin(flick * 60 + side + n) * 0.05 * heat - Math.sin(e * 3.14) * (0.42 - 0.34 * heat) * (held ? 1 : 0.4) * (1 - 0.25 * n);      // q: 0 behind him, 1 at the hooks
+            p.set(lerp(cx + side * w * Math.min(1, q / 0.2), side * (X0 + hx), e), lerp(gy + 0.16 + py + n * 0.17, gy + hy + (n ? 0.22 : -0.1), e) + hum, lerp(zr + (e === 0 ? 0.10 * Math.cos((q / 0.2) * 1.5708) : 0), 0, e));
+          }
+          b.set(pts, (0.13 + tier * 0.012) * (1 - 0.4 * clamp(-run.s / 12, 0, 1)), 0.45);
         }
-        band.set(pts, (0.15 + tier * 0.025) * (1 - 0.35 * clamp(-run.s / 12, 0, 1)));
       }
       const live = tier >= 3 && heat > 0.02; let n = 0;
       glowM.opacity = clamp(heat * 1.4, 0, 1) * (0.75 + 0.25 * Math.sin(flick * 70)); haloM.opacity = glowM.opacity * 0.4;
       const beam = (a, b, jag, r) => { const [c, h] = beams[n++]; for (let i = 0; i < 12; i++) { const u = i / 11, k = Math.sin(u * 3.14) * jag; bp[i].set(lerp(a.x, b.x, u) + (Math.random() - 0.5) * k, lerp(a.y, b.y, u) + (Math.random() - 0.5) * k, lerp(a.z, b.z, u) + (Math.random() - 0.5) * k); } c.set(bp, r); h.set(bp, r * 3.4); c.m.visible = h.m.visible = true; };
       if (live) {
-        for (const h of rows) { const s = Math.sign(h.position.x); beam({ x: h.position.x + s * hx, y: tier === 4 ? 4.4 : hy, z: h.position.z }, { x: run.x + s * 0.75, y: run.y + 0.75, z: -run.s + (tier === 4 ? 0.6 : 0) }, tier === 4 ? 1.5 : 0.12, 0.05 + heat * 0.05); }
-        if (tier === 4) { beam({ x: -X0, y: 4.9, z: 0 }, { x: X0, y: 4.9, z: 0 }, 2.2, 0.05 * heat + 0.02); beam({ x: -X0, y: 4.9, z: 0 }, { x: run.x, y: run.y + 1.6, z: -run.s }, 2, 0.04); }
+        for (const h of rows) { const s = Math.sign(h.position.x); beam({ x: h.position.x + s * hx, y: gy + (tier === 4 ? 4.4 : hy), z: h.position.z }, { x: run.x + s * 0.75, y: run.y + 0.2, z: -run.s + (tier === 4 ? 0.6 : 0) }, tier === 4 ? 1.5 : 0.12, 0.05 + heat * 0.05); }
+        if (tier === 4) { beam({ x: -X0, y: gy + 4.9, z: 0 }, { x: X0, y: gy + 4.9, z: 0 }, 2.2, 0.05 * heat + 0.02); beam({ x: -X0, y: gy + 4.9, z: 0 }, { x: run.x, y: run.y + 1.0, z: -run.s }, 2, 0.04); }
       }
       for (let i = n; i < 8; i++) beams[i][0].m.visible = beams[i][1].m.visible = false;
-      for (const h of rows) { h.rotation.x = held && tier < 3 ? 0.035 * heat : h.rotation.x * (1 - Math.min(1, dt * 8)); h.position.x = h.userData.home.x + (heat > 0.9 && held ? (Math.random() - 0.5) * 0.035 : 0); }
+      for (const h of rows) { h.rotation.x = held && tier < 3 ? 0.05 * heat : h.rotation.x * (1 - Math.min(1, dt * 8)); h.rotation.z = held && tier < 3 ? Math.sign(h.position.x) * 0.03 * heat : h.rotation.z * (1 - Math.min(1, dt * 8)); h.position.x = h.userData.home.x + (heat > 0.9 && held ? (Math.random() - 0.5) * 0.04 : 0); h.position.y = h.userData.home.y; }
     }
-    return { g, build, update, rows, tier: () => tier, spot: () => new T.Vector3(X0, 3, 0) };
+    return { g, build, update, rows, hide(v, all) { away = !!(v && all); for (const b of bands) b.m.visible = !v && tier < 3; }, tier: () => tier, spot: () => new T.Vector3(X0, 3.16 + gy, 0) };
   };
 })();

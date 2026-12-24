@@ -11,5 +11,5 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Lettering (fonts.css)
 SIL Open Font License 1.1, https://openfontlicense.org
-Days One: Copyright (c) 2009 by Alexander Kalachev, Alexey Maslov, Jovanny Lemonad.
-Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+Black Ops One: Copyright (c) 2011, James Grieshaber (james@typeco.com), with Reserved Font Names "Black Ops" and "Black Ops One".
+Barlow: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)

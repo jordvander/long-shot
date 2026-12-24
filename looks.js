@@ -1,0 +1,70 @@
+/* Long Shot 2: everything that only changes how the car looks. None of it makes the car any better, on purpose:
+   that is what the parts on the start line are for. Runs in the browser and in Node, so ../test2/looks.js can check it. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(); else (root.LS = root.LS || {}).Looks = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  // The order of each list is part of the save code: only ever add to the ends.
+  // p: price. at: free once he has got that far. up: the level of Body it needs. how: how else it is come by.
+  const CAR = [
+    { id: '', name: 'My own build', p: 0 }, { id: 'bath', name: 'The bathtub', p: 2500 }, { id: 'trolley', name: 'Shopping trolley', p: 3000 }, { id: 'bin', name: 'Wheelie bin', p: 3500 }, { id: 'sofa', name: 'The sofa', p: 5000 }, { id: 'tractor', name: 'Old tractor', p: 8000 }, { id: 'pickup', name: 'Pickup truck', p: 10000 },
+    { id: 'saloon', name: 'Family saloon', p: 12000 }, { id: 'boat', name: 'Rowing boat', p: 15000 }, { id: 'slipper', name: 'Giant slipper', p: 18000 }, { id: 'hotdog', name: 'Hot dog', p: 22000 }, { id: 'wedge', name: 'The supercar', p: 40000 }, { id: 'rocket', name: 'Moon rocket', p: 75000 },
+  ];
+  const PAINT = [      // a: main colour, b: second colour. r, m: how rough and how metal it is while the finish is still "As found"
+    { name: 'Scrap blue', a: '#5E7C8C', b: '#CDBF9C', p: 0 }, { name: 'Barn red', a: '#8E3222', b: '#D8CBA8', p: 0 }, { name: 'Tractor green', a: '#4B6A3B', b: '#DDBB4A', p: 0 }, { name: 'Taxi yellow', a: '#CF9A24', b: '#2B2723', p: 0 },
+    { name: 'Primer grey', a: '#7C7972', b: '#8E3A26', at: 300, r: 0.9 }, { name: 'Burnt orange', a: '#B9531C', b: '#E4D7BA', at: 700 }, { name: 'Black and gold', a: '#1E1C1A', b: '#B88C36', at: 1500, r: 0.34, m: 0.2 }, { name: 'Bare metal', a: '#BDB9B0', b: '#8E3222', at: 3000, r: 0.30, m: 1 },
+    { name: 'Cream', a: '#D6C69C', b: '#7E1B1B', p: 150 }, { name: 'Racing green', a: '#1D3F2B', b: '#D9C9A0', p: 250 }, { name: 'Cherry', a: '#8C0F1E', b: '#E8DDC4', p: 350 }, { name: 'Sky blue', a: '#6FA6BF', b: '#EFE6CF', p: 450 },
+    { name: 'Petrol', a: '#0F4C5C', b: '#D98A2B', p: 700 }, { name: 'Lime', a: '#86A81F', b: '#23241D', p: 900 }, { name: 'Hot pink', a: '#C92F72', b: '#23201D', p: 1200 }, { name: 'Purple', a: '#4F2A78', b: '#D0B24A', p: 1600 }, { name: 'Midnight', a: '#141B38', b: '#9FB0D0', p: 2200 }, { name: 'White', a: '#E4E0D4', b: '#1E1C1A', p: 3000 },
+  ];
+  // lift: metal only shows what is round it, and the yard is brown, so the shiny ones are brightened to still look like metal
+  // r rough, m metal, rust, clean 0 to 1, flake (sparkle), candy (deep colour), shift (changes colour as it turns), tint: pulls the paint towards this
+  const FINISH = [
+    { id: 'rust', name: 'As found', p: 0 }, { id: 'satin', name: 'Satin', p: 400, r: 0.42, m: 0, rust: 0.05, clean: 0.45 }, { id: 'gloss', name: 'Gloss', p: 900, r: 0.13, m: 0, rust: 0, clean: 0.75 }, { id: 'matt', name: 'Matt', p: 1200, r: 0.95, m: 0, rust: 0, clean: 0.60 },
+    { id: 'metal', name: 'Metallic', p: 2500, r: 0.30, m: 0.72, rust: 0, clean: 0.80, flake: 1, lift: [1.45, 1.5, 1.6] }, { id: 'candy', name: 'Candy', p: 6000, r: 0.10, m: 0.55, rust: 0, clean: 0.9, candy: 1, flake: 0.35, lift: [1.5, 1.55, 1.65] }, { id: 'shift', name: 'Colour shift', p: 12000, r: 0.16, m: 0.55, rust: 0, clean: 0.9, shift: 1, flake: 0.4 },
+    { id: 'chrome', name: 'Chrome', p: 20000, r: 0.05, m: 1, rust: 0, clean: 0.92, tint: ['#D6DADD', 0.85], lift: [1.75, 1.95, 2.25], two: '#7E878F' }, { id: 'gold', name: 'Solid gold', p: 45000, r: 0.17, m: 1, rust: 0, clean: 0.92, tint: ['#F0AE34', 1], lift: [1.55, 1.62, 1.35], two: '#FFE9B0' },
+  ];
+  const DECO = [
+    { id: '', name: 'Nothing', p: 0 }, { id: 'stripes', name: 'Racing stripes', p: 300 }, { id: 'number', name: 'Race number', p: 350 }, { id: 'splat', name: 'Paint fight', p: 450 }, { id: 'taxi', name: "Dad's taxi", p: 600 }, { id: 'pins', name: 'Pinstripes', p: 900 }, { id: 'bolt', name: 'Lightning', p: 1100 },
+    { id: 'flames', name: 'Flames', p: 1800 }, { id: 'zebra', name: 'Zebra', p: 2400 }, { id: 'camo', name: 'Camouflage', p: 2800 }, { id: 'shark', name: 'Shark', p: 5000 }, { id: 'ghost', name: 'Blue flames', p: 8000 },
+  ];
+  const BUMP = [
+    { id: '', name: 'As it comes', p: 0 }, { id: 'sleeper', name: 'Railway sleeper', p: 500, up: 4 }, { id: 'tyres', name: 'Old tyres', p: 800, up: 4 }, { id: 'chrome', name: 'Chrome bumpers', p: 2200, up: 8 }, { id: 'bull', name: 'Bull bars', p: 3500, up: 8 }, { id: 'spikes', name: 'Spikes', p: 7000, up: 12 }, { id: 'gold', name: 'Gold bumpers', p: 30000, up: 16 },
+  ];
+  const HAT = [
+    { id: '', name: 'No hat', p: 0 }, { id: 'flat', name: 'Flat cap', p: 250 }, { id: 'santa', name: 'Santa hat', p: 0 }, { id: 'paper', name: 'Paper crown', p: 0, how: 'Finish the kitchen' }, { id: 'hard', name: 'Hard hat', p: 600 }, { id: 'cone', name: 'Traffic cone', p: 700 }, { id: 'cowboy', name: 'Cowboy hat', p: 900 },
+    { id: 'chef', name: "Chef's hat", p: 1200 }, { id: 'colander', name: 'Colander', p: 1500 }, { id: 'viking', name: 'Viking helmet', p: 3000 }, { id: 'crown', name: 'The crown', p: 25000 },
+  ];
+  const TOP = [
+    { id: '', name: 'Nothing', p: 0 }, { id: 'duck', name: 'Rubber duck', p: 200 }, { id: 'boot', name: 'Old boot', p: 300 }, { id: 'cone', name: 'Little cone', p: 400 }, { id: 'tap', name: 'Kitchen tap', p: 500 }, { id: 'flag', name: 'Chequered flag', p: 600 }, { id: 'gnome', name: 'Garden gnome', p: 900 }, { id: 'ball', name: 'Tennis ball', p: 1000 },
+    { id: 'star', name: 'Star', p: 1500 }, { id: 'skull', name: 'Skull', p: 2500 }, { id: 'disco', name: 'Disco ball', p: 4000 },
+  ];
+  const KIND = { car: CAR, paint: PAINT, finish: FINISH, deco: DECO, bump: BUMP, hat: HAT, top: TOP }, KINDS = Object.keys(KIND);
+
+  const fresh = () => ({ car: 0, paint: 0, finish: 0, deco: 0, bump: 0, hat: 0, top: 0 });
+  // Whether he has it. Things that cost nothing are his already; the old paints still come with distance, as they always did.
+  const free = (k, i, save) => { const q = KIND[k][i]; return !!q && ((q.p === 0 && !q.how) || (q.at !== undefined && Math.max(save.best | 0, save.far | 0) >= q.at)); };
+  const has = (k, i, save) => free(k, i, save) || !!(save.own && save.own[k] && save.own[k].includes(i));
+  // Stickers and finishes go on painted metal, so there has to be some: his own nose and mudguards, or a whole car over the top.
+  const BARE = 8, bare = (save) => ((save.up && save.up.body) | 0) < BARE && !((save.wear && save.wear.car) | 0);
+  const shut = (k, i, save) => { const q = KIND[k][i]; if (i && k === 'deco' && bare(save)) return `Needs Body level ${BARE}`; if (has(k, i, save)) return ''; if (q.at !== undefined) return `Get to ${q.at.toLocaleString('en-GB')}\u00A0m`; if (q.how) return q.how; if (q.up && ((save.up && save.up.body) | 0) < q.up) return `Needs Body level ${q.up}`; return ''; };
+  const give = (k, i, save) => { save.own = save.own || {}; const a = (save.own[k] = save.own[k] || []); if (!a.includes(i)) a.push(i); };
+
+  /* ---------- chests ---------- */
+  // The treasure chest is always a whole car. Nothing he already has ever comes out of one.
+  const CHEST = [
+    { name: 'Biscuit tin', p: 350, does: 'A colour, a sticker, a hat or something for the aerial', kinds: ['paint', 'deco', 'hat', 'top'], max: 1300 },
+    { name: 'Ammo crate', p: 1800, does: 'Something better: a finish, a bumper, a big sticker', kinds: ['paint', 'finish', 'deco', 'bump', 'hat', 'top'], min: 900, max: 13000 },
+    { name: 'Treasure chest', p: 9000, does: 'A whole new car. Which one is luck', kinds: ['car'] },
+  ];
+  function inside(n, save) {      // everything this chest could still hold, and how likely each is: dear things are rarer
+    const c = CHEST[n], out = []; for (const k of c.kinds) KIND[k].forEach((q, i) => { if (!q.p || has(k, i, save) || q.how || q.at !== undefined || (c.min && q.p < c.min) || (c.max && q.p > c.max) || (q.up && shut(k, i, save)) || (k === 'deco' && bare(save))) return; out.push({ k, i, w: 1 / Math.sqrt(q.p) }); }); return out;
+  }
+  function draw(n, save, R) { const a = inside(n, save); if (!a.length) return null; let t = a.reduce((x, q) => x + q.w, 0) * (R || Math.random)(); for (const q of a) { t -= q.w; if (t <= 0) return q; } return a[a.length - 1]; }
+  const grade = (q) => (q.p >= 20000 ? 3 : q.p >= 5000 ? 2 : q.p >= 900 ? 1 : 0), GRADE = ['Handy', 'Nice', 'Rare', 'One of a kind'];
+
+  // Stars on the road add up to free chests: [stars needed, which chest]. After the list it carries on, every six stars.
+  const GIFTS = [[3, 0], [6, 0], [9, 1], [12, 2], [16, 1], [20, 2], [25, 1], [30, 2]];
+  const gift = (i) => GIFTS[i] || [30 + (i - GIFTS.length + 1) * 6, (i - GIFTS.length) % 3 === 2 ? 2 : 1];
+
+  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, CHEST, GRADE, fresh, free, has, shut, give, inside, draw, grade, gift };
+});

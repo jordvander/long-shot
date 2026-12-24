@@ -4,28 +4,26 @@
 <meta charset="utf-8">
 <title>Long Shot</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="claude:search" content="Long Shot: a slingshot toy car game with bolt-on upgrades and six rooms to drive through">
-<meta name="theme-color" content="#1B2430">
+<meta name="theme-color" content="#17130D">
 <meta name="robots" content="noindex">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="description" content="Pull it back, let go, and see how far you get.">
-<!-- What shows when the link is sent to someone. Without a picture named here, some apps pick one off the page. -->
+<meta name="description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Long Shot">
-<meta property="og:description" content="Pull it back, let go, and see how far you get.">
+<meta property="og:description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
 <meta property="og:url" content="https://jordvander.github.io/long-shot/">
 <meta property="og:image" content="https://jordvander.github.io/long-shot/preview.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="app" data-mode="load" data-shape="tall">
-  <canvas id="view" aria-label="A toy car on a giant tape measure"></canvas>
+  <canvas id="view" aria-label="A wreck of a car in a slingshot at the end of a dirt road"></canvas>
   <div id="edge"></div>
 
   <header id="top">
@@ -33,12 +31,13 @@
     <div id="dist"><b>0</b><i>m</i></div>
     <button id="gear" class="round" aria-label="Settings"></button>
     <button id="install" hidden>Install</button>
-    <div id="charge" aria-label="Battery"><span class="ico"></span><i><u></u></i></div>
+    <div id="charge" aria-label="Fuel"><span class="ico"></span><i><u></u></i></div>
     <div id="purse"><span class="ico"></span><b>0</b></div>
   </header>
 
   <div id="say" aria-live="polite"></div>
   <div id="hint"><span class="hand"></span><p></p></div>
+  <div id="stick" aria-hidden="true"><span></span><i></i></div>
 
   <div id="dial" aria-hidden="true">
     <svg viewBox="0 0 220 128">
@@ -48,16 +47,27 @@
     <p></p>
   </div>
 
+  <div id="speed" aria-hidden="true">
+    <svg viewBox="0 0 120 120">
+      <circle class="case" cx="60" cy="60" r="58"/><circle class="face" cx="60" cy="60" r="53"/><g class="marks"></g>
+      <g class="hand"><path d="M57.400 66L60 14L62.600 66Z"/></g><circle class="hub" cx="60" cy="60" r="7"/>
+      <path class="crack" d="M22 26L41 44L38 57M41 44L56 40M94 88L82 79L85 70"/>
+    </svg>
+    <b>0</b><i>mph</i>
+  </div>
+
   <button id="rocket" aria-label="Fire a rocket"><span class="ico"></span><b>0</b></button>
 
   <section id="home">
-    <div id="goal"><span class="ico"></span><p></p><b></b></div>
+    <div id="trip"><button id="goal"><span class="no"></span><span class="t"><strong></strong><small></small></span><span class="to"></span></button><button id="garage"><span class="ico"></span>Garage<em hidden></em></button></div>
     <div id="grid"></div>
   </section>
 
   <section id="result" aria-label="How far you got">
     <h2><b>0</b><i>m</i></h2>
     <p id="verdict"></p>
+    <div id="stars"></div>
+    <div id="facts"></div>
     <div id="news"></div>
     <dl></dl>
     <div id="swing"><div class="zones"><i>×1</i><i>×2</i><i>×3</i><i>×2</i><i>×1</i></div><u></u></div>
@@ -65,30 +75,37 @@
   </section>
 
   <div id="veil"></div>
-  <section id="sheet" aria-hidden="true"><header><h3></h3><button class="round" id="shut" aria-label="Close"></button></header><div id="body"></div></section>
+  <section id="sheet" aria-hidden="true"><header><h3></h3><span class="side"></span><button class="round" id="shut" aria-label="Close"></button></header><div id="tabs"></div><div id="body"></div><div id="foot"></div></section>
 
   <div id="reveal"><small></small><strong></strong></div>
   <button id="resume"><strong>Paused</strong><span>Tap to carry on</span></button>
+  <section id="moment" aria-live="polite"><div class="card"><div class="pic"></div><h3></h3><p></p><button class="big"></button><button class="later"></button></div></section>
+  <div id="busy"><p></p><div><i></i></div></div>
   <div id="wipe"></div>
   <section id="advert"><img src="advert.jpg" alt="" fetchpriority="low"><span>Ad</span><b></b></section>
-  <div id="load"><strong>Long Shot</strong><div><i></i></div><p>Unrolling the tape measure</p></div>
+  <div id="load"><strong>Long Shot</strong><div><i></i></div><p>Digging a frame out of the scrap</p></div>
 </main>
+<script src="start.js"></script>
 <script src="three.js"></script>
 <script src="sim.js"></script>
+<script src="looks.js"></script>
+<script src="code.js"></script>
 <script src="models.js"></script>
+<script src="garage_models.js"></script><script src="roller_model.js"></script>
+<script src="textures.js"></script>
+<script src="dad.js"></script>
 <script src="look.js"></script>
 <script src="world.js"></script>
+<script src="kitchen.js"></script>
+<script src="driver.js"></script>
 <script src="car.js"></script>
 <script src="fx.js"></script>
+<script src="chest.js"></script>
+<script src="voice.js"></script>
+<script src="sfx.js"></script>
 <script src="sound.js"></script>
+<script src="panels.js"></script>
 <script src="ui.js"></script>
 <script src="main.js"></script>
-<script>
-// On its own web page the game can be added to the home screen and played with no signal.
-if (window.top === window && location.protocol === 'https:') {
-  const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.append(l);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-}
-</script>
 </body>
 </html>
