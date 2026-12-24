@@ -24,7 +24,7 @@
     }
     if (!S.hull) {
       const n = id.length, o = new Int8Array(n * 4); for (let i = 0; i < n; i++) { const q = id[i] * 3, L = Math.hypot(sum[q], sum[q + 1], sum[q + 2]) || 1; o[i * 4] = Math.round((sum[q] / L) * 127); o[i * 4 + 1] = Math.round((sum[q + 1] / L) * 127); o[i * 4 + 2] = Math.round((sum[q + 2] / L) * 127); }
-      const h = new T.InstancedBufferGeometry(); h.setAttribute('position', g.attributes.position); h.setAttribute('normal', g.attributes.normal); h.setAttribute('aO', new T.BufferAttribute(o, 4, true)); for (const k of ['skinIndex', 'skinWeight']) if (g.attributes[k]) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.instanceCount = 1; S.hull = h;
+      const h = new T.InstancedBufferGeometry(); h.setAttribute('position', g.attributes.position); h.setAttribute('normal', g.attributes.normal); h.setAttribute('aO', new T.BufferAttribute(o, 4, true)); for (const k of ['skinIndex', 'skinWeight']) if (g.attributes[k]) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.instanceCount = 1; S.hull = h; g.addEventListener('dispose', () => h.dispose());
     }
     if (wantLines && !S.lines) S.lines = edges(g, p, id, ix, F, fn, fa);
     return S;
@@ -189,7 +189,7 @@
     vec3 nz(vec2 uv, float k){ return textureLod(uNoise, uv, max(0.0, log2(k * 256.0 * uPix * length(vMv)) + 0.35)).rgb; }`;
   const fillMat = (id, o, what) => new T.ShaderMaterial({      // what: part, panel (carries stickers), man, plate
     side: what === 'plate' ? T.DoubleSide : T.FrontSide, lights: true, fog: true, name: id + ' ' + what, defines: Object.assign({}, what === 'man' ? { MAN: 1 } : what === 'plate' ? { PLATE: 1 } : {}, LS.lite ? { LITE: 1 } : {}, what === 'man' ? { FLESH: (o.flesh === undefined ? 0.6 : o.flesh).toFixed(2), LOWER: (o.lower === undefined ? 0.6 : o.lower).toFixed(2) } : {}),
-    uniforms: Object.assign(T.UniformsUtils.merge([T.UniformsLib.lights, T.UniformsLib.fog]), { uMap: { value: null }, uHead: { value: new T.Vector3() }, uStick: { value: what === 'panel' ? 1 : 0 }, uPaint: U.uPaint, uPaint2: U.uPaint2, uFinish: U.uFinish, uShine: U.uShine, uDeco: U.uDeco, uDecoOn: U.uDecoOn, uNoise: U.uNoise, uPix: U.uPix, uTime: U.uTime, uFloor: U.uFloor, uHaze: U.uHaze, uFog: U.uFog, uSunV: U.uSunV }, G, LS.bendU()),
+    uniforms: Object.assign(T.UniformsUtils.merge([T.UniformsLib.lights, T.UniformsLib.fog]), { uMap: { value: null }, uHead: { value: new T.Vector3() }, uDad: { value: 1 }, uStick: { value: what === 'panel' ? 1 : 0 }, uPaint: U.uPaint, uPaint2: U.uPaint2, uFinish: U.uFinish, uShine: U.uShine, uDeco: U.uDeco, uDecoOn: U.uDecoOn, uNoise: U.uNoise, uPix: U.uPix, uTime: U.uTime, uFloor: U.uFloor, uHaze: U.uHaze, uFog: U.uFog, uSunV: U.uSunV }, G, LS.bendU()),
     vertexShader: `#include <common>
       #include <skinning_pars_vertex>
       #include <shadowmap_pars_vertex>
@@ -219,6 +219,9 @@
     fragmentShader: `${LIGHT}
       varying vec4 vC, vM; varying vec3 vP, vQ, vN, vNo, vMv; varying vec2 vUv; varying float vFogDepth; uniform vec3 fogColor, uHaze, uSunV, uPaint, uPaint2, uLit, uUp, uEyeC; uniform vec4 uFinish, uShine; uniform float fogFar, uFog, uPix, uTime, uStick, uDecoOn; uniform sampler2D uDeco, uMap; uniform mat4 uInv;
       ${NOISE} ${PRINT} ${LS.LIVE} ${o.pars || ''}
+      #ifdef MAN
+        uniform vec3 uHead; uniform float uDad;      // uDad: 1 when it is dad, 0 when it is anybody else. His hair is white and he has a smudge on his cheek; nobody else's is, and nobody else has
+      #endif
       vec3 seen(vec3 c){ return pow(max(c, 0.0), vec3(0.4545)); }
       void main(){
         vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 v = normalize(vMv), base = vC.rgb; float kind = vM.w, isP = step(0.75, kind), isQ = step(0.40, kind) * (1.0 - isP), metal = step(0.35, vM.y) * (1.0 - isP) * (1.0 - isQ), glow_ = vM.z, open_ = min(1.0, vC.a * 1.02), skin_ = 0.0;
@@ -231,18 +234,21 @@
           vec3 tint_ = base; float face = step(vUv.x, 0.5); bit_ = face * step(0.86, vUv.y); skin_ = face - bit_;
           vec2 tx_ = vUv * vec2(textureSize(uMap, 0)), dx_ = dFdx(tx_), dy_ = dFdy(tx_); float lod_ = 0.5 * log2(max(1.0, min(dot(dx_, dx_), dot(dy_, dy_)) * 0.5 + max(dot(dx_, dx_), dot(dy_, dy_)) * 0.5));
           vec3 soft = seen(textureLod(uMap, vUv, bit_ > 0.5 ? max(1.0, lod_ - 0.4) : max(2.2, lod_)).rgb * 1.6);
-          if (skin_ > 0.5) { vec3 even = seen(textureLod(uMap, vUv, max(5.0, lod_ + 1.6)).rgb * 1.6); patch_ = luma(soft) - luma(even); line_ = luma(seen(textureLod(uMap, vUv, max(0.6, lod_)).rgb * 1.6)) - luma(seen(textureLod(uMap, vUv, max(3.2, lod_ + 2.2)).rgb * 1.6)); base = mix(even, soft, FLESH); } else base = mix(soft, seen(texture2D(uMap, vUv).rgb * 1.6), 0.5);
-          base *= tint_; float hair_ = skin_ * smoothstep(0.16, 0.09, max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)));
+          if (skin_ > 0.5) { vec3 even = seen(textureLod(uMap, vUv, max(5.0, lod_ + 1.6)).rgb * 1.6); patch_ = luma(soft) - luma(even); line_ = luma(seen(textureLod(uMap, vUv, max(0.6, lod_)).rgb * 1.6)) - luma(seen(textureLod(uMap, vUv, max(3.2, lod_ + 2.2)).rgb * 1.6)); float seam_ = (1.0 - uDad) * smoothstep(0.035, 0.015, min(vUv.x, 0.5 - vUv.x)); base = mix(even, soft, max(FLESH, seam_)); line_ *= 1.0 - seam_; patch_ *= 1.0 - seam_; }      // seam_: down the back of the head, where the edge of the picture is
+          else base = mix(soft, seen(texture2D(uMap, vUv).rgb * 1.6), 0.5);
+          base *= tint_; float mane_ = 0.0, dusk_ = 0.0, shine_ = 0.0, bare_ = 0.0, hair_ = uDad * skin_ * smoothstep(0.16, 0.09, max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)));
           if (skin_ > 0.5) {
             // Ink out of his picture only where there is something to draw: the crease over each eye as far as its corners, the lower half of the nose, the mouth and his smile. Across the bridge, round the sockets and on towards the ears it made spectacles, and he does not wear any.
             vec2 mid_ = vec2(abs(vUv.x - 0.2505), vUv.y), nose_ = (vUv - vec2(0.2505, 0.302)) / vec2(0.047, 0.056), lips_ = (vUv - vec2(0.2505, 0.225)) / vec2(0.102, 0.074), smut_ = (vUv - vec2(0.3265, 0.279)) / vec2(0.027, 0.042);
-            float eye_ = smoothstep(0.027, 0.038, mid_.x) * smoothstep(0.077, 0.066, mid_.x), smear_ = smoothstep(1.10, 0.75, length(smut_)), keep_ = max(max(eye_ * smoothstep(0.425, 0.440, mid_.y) * smoothstep(0.505, 0.490, mid_.y), LOWER * eye_ * smoothstep(0.355, 0.365, mid_.y) * smoothstep(0.415, 0.405, mid_.y)), smoothstep(1.06, 0.86, min(length(nose_), length(lips_)))) * (1.0 - smear_);
+            float eye_ = smoothstep(0.027, 0.038, mid_.x) * smoothstep(0.077, 0.066, mid_.x), smear_ = uDad * smoothstep(1.10, 0.75, length(smut_)), keep_ = max(max(eye_ * smoothstep(0.425, 0.440, mid_.y) * smoothstep(0.505, 0.490, mid_.y), LOWER * eye_ * smoothstep(0.355, 0.365, mid_.y) * smoothstep(0.415, 0.405, mid_.y)), smoothstep(1.06, 0.86, min(length(nose_), length(lips_)))) * (1.0 - smear_);
             base = mix(base, seen(textureLod(uMap, vUv + vec2(0.055, 0.0), max(3.5, lod_)).rgb * 1.6) * tint_, smear_); hair_ *= 1.0 - smear_;      // and the smudge on his cheek is wiped off
             // Hair: long thin strokes combed down from the crown, each with its own length and weight, laid out by the angle round his head (his picture is stretched at the back). Plain multiples pick them, no sin: every phone's chip rounds those the same way.
             float a_ = atan(vP.x, vP.z - 0.12) * 4.456 + 14.0 + 0.45 * sin(vUv.y * 9.0 + 0.6), i_ = floor(a_), q_ = fract(a_) - 0.5, r1_ = fract(i_ * 0.618034 + 0.163), r2_ = fract(i_ * 0.754878 + 0.521), r3_ = fract(i_ * 0.569840 + 0.257), top_ = 0.57 - 0.12 * r1_, end_ = 0.16 + 0.11 * r2_, foot_ = min(0.6, fwidth(a_));
             float on_ = smoothstep(end_, end_ + 0.11, vUv.y) * smoothstep(top_, top_ - 0.11, vUv.y) * step(0.36, r3_), full_ = min(1.0, on_ * 3.0), w_ = max(on_ * mix(0.055, 0.125, r2_), full_ * 0.55 * foot_ * step(0.45, r2_)), comb_ = full_ * smoothstep(0.40, 0.85, 2.0 * w_ / foot_) * smoothstep(0.52, 0.34, foot_) * smoothstep(w_ + 0.5 * foot_, w_ - 0.5 * foot_, abs(q_ + 0.40 * (r1_ - 0.5)));      // from a way off the light ones go and the heavy ones stay a dot wide
             line_ = mix(line_ * keep_, -mix(0.03, 0.13, comb_), hair_); patch_ *= (1.0 - hair_) * (1.0 - smear_); inky_ = patch_ * keep_;
           }
+          // Everybody else. mane_: hair and beard, which is whatever is dark on his head. dusk_: how dark. shine_: the light along the top of each lock. bare_: arms and hands
+          if (uDad < 0.5) { float q_ = luma(base), c_ = base.r - base.b, g_ = (base.g - base.b) / max(c_, 0.001); mane_ = skin_ * smoothstep(0.66, 0.54, q_); dusk_ = smoothstep(0.60, 0.20, q_); shine_ = smoothstep(0.90, 0.965, dot(normalize(vNo), normalize(normalize(vP - uHead) + vec3(0.25, 0.55, -0.15)))); bare_ = (1.0 - face) * smoothstep(0.10, 0.16, c_) * smoothstep(0.62, 0.52, c_) * smoothstep(0.15, 0.25, g_) * smoothstep(0.85, 0.70, g_) * smoothstep(0.36, 0.46, q_); }
         #else
           if (uStick > 0.5 && uDecoOn > 0.5) { vec3 pf_ = uDecoOn > 1.5 ? fold_(vP, vNo) : vP; float sd_ = vNo.x > 0.0 ? 1.0 : 0.0; vec2 ds = vec2(sd_ > 0.5 ? 0.5 - vP.z * 0.2 : 0.5 + vP.z * 0.2, 0.75 - sd_ * 0.25 + clamp((vP.y - 0.35) * 0.2, 0.004, 0.246)), dt_ = vec2(0.5 + pf_.z * 0.2, clamp(0.25 - vP.x * 0.2, 0.004, 0.496));
             vec4 dk = mix(texture2D(uDeco, dt_), texture2D(uDeco, ds), smoothstep(0.52, 0.70, abs(vNo.x))); float on_ = max(isP, isQ); if (uDecoOn > 1.5) { lamp = live_(dk.rgb, pf_) * on_; base *= 1.0 - lamp.a; } else base = mix(base, seen(dk.rgb), smoothstep(0.35, 0.65, dk.a * on_)); }
@@ -291,7 +297,11 @@
         if (skin_ > 0.5) { dark = flat_ * vec3(0.86, 0.60, 0.62); col = mix(flat_, dark, shade); col *= mix(vec3(1.0), vec3(1.0, 0.66, 0.62), dots(fp, pitch, 0.38, k)); col = mix(col, vec3(0.10, 0.04, 0.09), max(smoothstep(0.05, 0.11, -line_), smoothstep(0.24, 0.32, -inky_)) * 0.9); }
         else {
           col = mix(flat_, dark, shade); col *= mix(vec3(1.0), vec3(0.30, 0.80, 1.0), dots(fp + o_, pitch, 0.38, k)); col *= mix(vec3(1.0), vec3(1.0, 0.34, 0.66), dots(fp - o_, pitch, 0.38, k));
-          float deep = sat((0.235 - tone) / 0.12); col = mix(col, vec3(0.05, 0.02, 0.09), lines(fp, pitch * 1.05, 0.78, deep * 0.8)); col = mix(col, vec3(1.0), step(0.955, dot(reflect(v, n), uLit)) * step(vM.x, 0.62) * (1.0 - shade));
+          float deep = sat((0.235 - tone) / 0.12); col = mix(col, vec3(0.05, 0.02, 0.09), lines(fp, pitch * 1.05, 0.78, deep * 0.8)); float glint_ = step(0.955, dot(reflect(v, n), uLit)) * step(vM.x, 0.62) * (1.0 - shade);
+          #ifdef MAN
+            glint_ *= 1.0 - (1.0 - uDad) * bit_ * step(vUv.x, 0.0625);      // not on an eyelid
+          #endif
+          col = mix(col, vec3(1.0), glint_);
         }
         col = mix(col, rich(base, 1.3, 1.5) + 0.12, smoothstep(0.02, 0.10, glow_));
       `,
@@ -309,6 +319,7 @@
         #ifdef MAN
           if (skin_ > 0.5) col = paper * mix(vec3(1.0), pale(base, 1.35), (1.0 - hair_) * mix(0.34, 0.72, smoothstep(0.63, 0.60, tone))); if (bit_ > 0.5) col = paper * mix(vec3(1.0), pale(base, 1.35), 0.34 * smoothstep(0.12, 0.24, max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b))));
           if (skin_ > 0.5) h = max(lines(p_, pitch * 0.8, 0.7, sat((0.46 - tone) / 0.4) * 0.5) * (1.0 - hair_), max(smoothstep(0.045, 0.10, -line_), smoothstep(0.20, 0.26, -inky_))); if (bit_ > 0.5) h = smoothstep(0.52, 0.34, value); if (face < 0.5) h = max(h, smoothstep(0.38, 0.30, value) * 0.92);
+          h = mix(h, max(lines(p_, pitch * 0.72, 0.12, 0.20 + 0.50 * dusk_), smoothstep(0.66, 0.88, dusk_)) * (1.0 - 0.95 * shine_), mane_);
         #endif
         #ifdef PLATE
           h = smoothstep(0.42, 0.30, value);
@@ -325,12 +336,17 @@
         float pencil(vec2 p, float a, float k){ if (k <= 0.02) return 0.0; vec2 q = spun(p, a); q.x += sin(q.y * 0.045) * 1.6; float i = floor(q.x / 2.5), f = fract(q.x / 2.5) - 0.5, r = rnd_(i + 3.0), n = 34.0 + 46.0 * r, u = fract((q.y + r * 190.0) / n), ends = smoothstep(0.0, 0.10, u) * smoothstep(1.0, 0.62, u);
           float w = 0.16 + 0.34 * k, s = smoothstep(w + 0.22, w - 0.16, abs(f + (rnd_(i * 1.7) - 0.5) * 0.35)), tooth = texture2D(uNoise, gl_FragCoord.xy / (uPx * 120.0)).g; return sat(s * mix(ends, 1.0, k * 0.55) * (0.45 + 0.75 * k)) * smoothstep(0.18, 0.52, tooth + k * 0.30); }`,
       fill: `
-        vec3 paper = vec3(0.945, 0.910, 0.825), lead = vec3(0.200, 0.190, 0.215); float value = luma(base), t = tone * mix(0.42, 1.0, smoothstep(0.03, 0.36, value)), lean = 0.65 + 0.8 * step(0.55, abs(dot(n, uUp))) + 0.35 * step(0.0, n.x); vec2 p_ = fp + vec2(uTick * 17.0, uTick * 31.0);
+        vec3 paper = vec3(0.945, 0.910, 0.825), lead = vec3(0.200, 0.190, 0.215); float tan_ = 0.0;
+        #ifdef MAN
+          tan_ = bare_;
+        #endif
+        float value = luma(base), t = tone * mix(0.42, 1.0, smoothstep(0.03, 0.36, value)), lean = 0.65 + 0.8 * step(0.55, abs(dot(n, uUp))) + 0.35 * step(0.0, n.x); vec2 p_ = fp + vec2(uTick * 17.0, uTick * 31.0);
         float grain = texture2D(uNoise, gl_FragCoord.xy / (uPx * 190.0)).g; paper *= 0.965 + 0.07 * grain; col = paper;
-        float hue_ = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)); col = mix(col, paper * mix(pale(base, 1.5), rich(base, 0.95, 1.32), skin_), (0.20 + 0.66 * pencil(p_ + 40.0, lean + 0.25, 0.62)) * smoothstep(0.08, 0.26, hue_) * 0.80);
+        float hue_ = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)); col = mix(col, paper * mix(pale(base, 1.5), rich(base, 0.95, 1.32), max(skin_, tan_)), (0.20 + 0.66 * pencil(p_ + 40.0, lean + 0.25, 0.62)) * smoothstep(0.08, 0.26, hue_) * 0.80);
         float g = pencil(p_, lean, sat((0.80 - t) / 0.66)) * 0.62; g = max(g, pencil(p_ + 90.0, lean + 0.9, sat((0.42 - t) / 0.32)) * 0.80); g = max(g, sat((0.20 - t) / 0.2) * 0.40); g = max(g, 0.10 * smoothstep(0.52, 0.70, texture2D(uNoise, vQ.zx * 0.17 + 0.6).r));
         #ifdef MAN
           if (skin_ > 0.5) g = max(pencil(p_, 0.7, sat((0.62 - tone) / 0.5) * 0.7) * 0.42, max(smoothstep(0.03, 0.10, -line_), smoothstep(0.16, 0.26, -inky_)) * 0.85); if (bit_ > 0.5) g = smoothstep(0.55, 0.30, value) * 0.92; if (face < 0.5) g = max(g, smoothstep(0.46, 0.30, value) * 0.5);
+          g = mix(g, pencil(p_, 0.7, sat((0.62 - tone) / 0.5) * 0.7) * 0.42, bare_); g = mix(g, max(pencil(p_, 0.15, 0.42 + 0.55 * dusk_) * (0.60 + 0.36 * dusk_), 0.62 * dusk_) * (1.0 - 0.75 * shine_), mane_);
         #endif
         col = mix(col, mix(lead, rich(base, 1.3, 0.42), 0.55 * smoothstep(0.10, 0.40, hue_)), g); col = mix(col, paper * pale(base, 1.5), smoothstep(0.02, 0.10, glow_) * 0.75);
       `,
@@ -387,7 +403,7 @@
   /* ---------- putting a style on, and taking it off ---------- */
   const kit = {}, skip = () => {}, turned = new T.Quaternion(); let on = null, worn_ = '', ever = false, root = null, man = null, held = null, clock = 0, queue = [];
   const kitOf = (id) => kit[id] || (kit[id] = { fill: { part: fillMat(id, STY[id], 'part'), panel: fillMat(id, STY[id], 'panel'), man: fillMat(id, STY[id], 'man'), plate: fillMat(id, STY[id], 'plate') }, hull: hullMat(id, STY[id].hull), hullMan: hullMat(id, STY[id].hull, true), line: STY[id].line ? lineMat(id, STY[id].line) : null });
-  let head_ = null; const headOf = (m) => { if (head_) return head_; const g = m.geometry, P = g.attributes.position, A = g.attributes.skinIndex, W = g.attributes.skinWeight, n = m.skeleton.bones.findIndex((b) => b.name === 'head'), b = new T.Box3(), v = new T.Vector3(); for (let i = 0; i < P.count; i++) if (A.getX(i) === n && W.getX(i) > 0.9) b.expandByPoint(v.fromBufferAttribute(P, i)); return (head_ = b.getCenter(new T.Vector3())); };
+  const headOf = (m) => { const g = m.geometry; if (g.userData.head) return g.userData.head; const P = g.attributes.position, A = g.attributes.skinIndex, W = g.attributes.skinWeight, n = m.skeleton.bones.findIndex((b) => b.name === 'head'), b = new T.Box3(), v = new T.Vector3(); for (let i = 0; i < P.count; i++) if (A.getX(i) === n && W.getX(i) > 0.9) b.expandByPoint(v.fromBufferAttribute(P, i)); return (g.userData.head = b.getCenter(new T.Vector3())); };
   const strip = (m) => { for (const c of [...m.children]) if (c.userData.drawn) m.remove(c); };
   // what: { mat, skin, man, plate }, the four materials the car normally wears
   function dress(car, id) {
@@ -395,7 +411,7 @@
     const all = []; root.traverse((m) => { if (m.isMesh && !m.userData.drawn) all.push(m); });
     for (const m of all) {
       const std = m.userData.std || (m.userData.std = m.material), what = std === car.mat ? 'part' : std === car.skin ? 'panel' : m === man.mesh ? 'man' : m === car.plate ? 'plate' : ''; if (!what) continue; strip(m); if (what === 'man') for (const c of [...m.parent.children]) if (c.userData.drawn) m.parent.remove(c);
-      if (!S) { m.material = std; continue; } m.material = Q.fill[what]; if (what === 'man' || what === 'plate') Q.fill[what].uniforms.uMap.value = std.map; if (what === 'man') Q.fill.man.uniforms.uHead.value.copy(headOf(m)); if (what === 'plate') continue;
+      if (!S) { m.material = std; continue; } m.material = Q.fill[what]; if (what === 'man' || what === 'plate') Q.fill[what].uniforms.uMap.value = std.map; if (what === 'man') { Q.fill.man.uniforms.uHead.value.copy(headOf(m)); Q.fill.man.uniforms.uDad.value = man.who ? 0 : 1; } if (what === 'plate') continue;
       const H = shapeOf(m.geometry), n = LS.lite ? 2 : STY[S].hull.lay.length; H.hull.instanceCount = n; let h;
       if (what === 'man') { h = new T.SkinnedMesh(H.hull, Q.hullMan); h.bind(m.skeleton, m.bindMatrix); m.parent.add(h); } else { h = new T.Mesh(H.hull, Q.hull); m.add(h); }
       h.userData.drawn = true; h.frustumCulled = false; h.renderOrder = 1; h.raycast = skip; if (what !== 'man' && Q.line && !LS.lite) { if (lined(m.geometry)) ink(m); else queue.push(m); }

@@ -176,7 +176,7 @@
       num, short,
       // Something worth stopping for: a picture, a line or two, and what to do about it.
       moment(o, yes) {
-        const m = $('#moment'), p = $('.pic', m); p.innerHTML = ''; if (o.pic) { const c = act.pic(o.pic), q = document.createElement('canvas'); q.width = c.width; q.height = c.height; q.getContext('2d').drawImage(c, 0, 0); p.append(q); } else p.innerHTML = o.img ? `<img src="${o.img}" alt="">` : I[o.art] || I.star; $('h3', m).textContent = o.title; $('p', m).textContent = o.text; const [a, b] = m.querySelectorAll('button'); a.textContent = o.yes; b.textContent = o.no || ''; b.hidden = !o.no;
+        const m = $('#moment'), p = $('.pic', m); p.innerHTML = ''; if (o.pic) { const c = act.pic(o.pic), q = document.createElement('canvas'); q.width = c.width; q.height = c.height; q.getContext('2d').drawImage(c, 0, 0); p.append(q); } else p.innerHTML = o.faces ? `<div class="faces">${o.faces.map((k) => `<img src="${window.FACES[k]}" alt="">`).join('')}</div>` : o.img ? `<img src="${o.img}" alt="">` : I[o.art] || I.star; $('h3', m).textContent = o.title; $('p', m).textContent = o.text; const [a, b] = m.querySelectorAll('button'); a.textContent = o.yes; b.textContent = o.no || ''; b.hidden = !o.no;
         const end_ = (f) => () => { m.classList.remove('on'); app.classList.remove('told'); act.sound('tap'); if (f) f(); }; a.onclick = end_(yes); b.onclick = end_(); m.classList.add('on'); app.classList.add('told');
       },
       busy(text) { const b = $('#busy'); b.classList.toggle('on', !!text); if (text) $('p', b).textContent = text; },

@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   // The order is part of the code: only ever add to the ends of these, never shuffle them.
-  const UPS = ['sling', 'wheels', 'body', 'coins', 'engine', 'fuel', 'wings', 'rocket'], GOALS = ['dist', 'coins', 'air', 'jump', 'perfect', 'flip', 'smash'], SEEN = ['rocket', 'kitchen', 'home', 'garage', 'out', 'flown', 'ours'], KINDS = ['car', 'paint', 'finish', 'deco', 'bump', 'hat', 'top'], MORE = ['style', 'boost', 'glow'], MAPS = ['road', 'level', 'kitchen'], AVG = [['got', 10], ['smash', 100], ['air', 10], ['jump', 10], ['dist', 1]];
+  const UPS = ['sling', 'wheels', 'body', 'coins', 'engine', 'fuel', 'wings', 'rocket'], GOALS = ['dist', 'coins', 'air', 'jump', 'perfect', 'flip', 'smash'], SEEN = ['rocket', 'kitchen', 'home', 'garage', 'out', 'flown', 'ours', 'men'], KINDS = ['car', 'paint', 'finish', 'deco', 'bump', 'hat', 'top'], MORE = ['style', 'boost', 'glow', 'man'], MAPS = ['road', 'level', 'kitchen'], AVG = [['got', 10], ['smash', 100], ['air', 10], ['jump', 10], ['dist', 1]];
   const STARS = 160, ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', whole = (v) => (v > 0 && isFinite(v) ? Math.min(Math.round(v), 2 ** 45) : 0);
   const check = (b, n) => { let c = 0xffff; for (let i = 0; i < n; i++) { c ^= b[i] << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; } return c; };
 

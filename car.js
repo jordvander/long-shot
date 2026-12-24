@@ -38,9 +38,9 @@
     end() { this.m.count = this.n; this.m.visible = this.n > 0; this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor.needsUpdate = true; }
   }
 
-  LS.Car = function (scene) {
+  LS.Car = function (scene, who) {      // who: the one driving, to begin with
     const mat = LS.toy(true), skin = LS.toy(true, null, false, LS.stickers()), root = new T.Group(), body = new T.Group(), wheels = [], flames = new Flames(scene), V = (a) => new T.Vector3(...a);
-    root.add(body); scene.add(root); const man = LS.Driver(scene, body, mat); LS.Styles.watch(scene);
+    root.add(body); scene.add(root); const man = LS.Driver(scene, body, mat, who); LS.Styles.watch(scene);
     let tier = {}, roller = null, mast = null, bend = 0, bendV = 0, R = [0.46, 0.44], parts = {}, spin = 0, fan = null, wingL = null, wingR = null, fold = 1, nudge = 0, shaky = [], pivot = REST, lift = 0, sag = -0.36, pitch0 = 0, clock = 0;
     let by = 0, bv = 0, bp = 0, bpv = 0, roll = 0, was = null, upF = 0, upR = 0, axS = 0, ayS = 0, azS = 0; const touch = [new T.Vector3(), new T.Vector3()], skid = [];
     const plateC = LS.canvas(440, 128, () => {}), plate = new T.Mesh(new T.PlaneGeometry(0.60, 0.175), LS.bend(new T.MeshStandardMaterial({ map: LS.tex(plateC, { clamp: true }), roughness: 0.7, side: T.DoubleSide }), 'plain')); plate.castShadow = true;
@@ -88,7 +88,7 @@
       else { if (t.coins === 1) loose(P('coins', 'mag1', 'nose'), 0.08); if (t.coins >= 2 && !bump) loose(P('coins', 'scoop', 'nose'), 0.03); if (t.coins >= 3) P('coins', 'mag2', 'nose'); if (t.coins >= 4) P('coins', 'crest', [0, 0.72, -1.70]); }
       const high = t.rocket >= 4 || (t.body >= 5 && (t.engine >= 5 || t.rocket >= 2)); man.g.position.y = high ? 1.05 : 0; if (high) loose(P('body', 'perch'), 0.02);      // a bar stool on a ram, or nobody would see him over all that
       const top = pickOf('top'); if (LS.has('aerial')) { mast = new T.Group(); mast.position.set(...(t.wings >= 3 || t.rocket >= 2 ? [0.66, 0.66, -1.80] : [0.62, 0.66, 1.78])); body.add(mast); (parts.top = parts.top || []).push(mast); if (top && LS.has('top_' + top)) { mesh('aerial', [0, 0, 0], mast); const q = mesh('top_' + top, [0, 1.70, 0], mast); q.userData.top = true; } else mast.visible = false; }
-      man.wear(pickOf('hat')); paint(save); letter(save.plate); LS.Styles.dress(api, sty); glow.material.color.set(t.wheels === 6 || t.fuel >= 3 ? '#48E4FF' : '#FF8A2B'); LS.Styles.wear(save, t);
+      man.change(pickOf('man')); man.wear(pickOf('hat')); paint(save); letter(save.plate); LS.Styles.dress(api, sty); glow.material.color.set(t.wheels === 6 || t.fuel >= 3 ? '#48E4FF' : '#FF8A2B'); LS.Styles.wear(save, t);
     }
     // Colour, finish and stickers. "As found" is the paint the car came with, rust and all, getting tidier as the body does.
     function paint(save) {

@@ -62,9 +62,11 @@
     { id: '', name: 'As it comes', p: 0, hex: '#48E4FF' }, { id: 'white', name: 'Ice white', p: 300, hex: '#D9EEFF' }, { id: 'blue', name: 'Deep blue', p: 400, hex: '#2A66FF' }, { id: 'violet', name: 'Violet', p: 600, hex: '#9A48FF' }, { id: 'pink', name: 'Hot pink', p: 800, hex: '#FF3AA2' }, { id: 'red', name: 'Red', p: 500, hex: '#FF2626' }, { id: 'orange', name: 'Orange', p: 500, hex: '#FF7A14' },
     { id: 'gold', name: 'Gold', p: 2500, hex: '#FFC020' }, { id: 'lime', name: 'Lime', p: 900, hex: '#A6FF2A' }, { id: 'green', name: 'Green', p: 700, hex: '#1FEF78' }, { id: 'rainbow', name: 'Rainbow', p: 12000 },
   ];
-  const KIND = { car: CAR, paint: PAINT, finish: FINISH, deco: DECO, bump: BUMP, hat: HAT, top: TOP, style: STYLE, boost: BOOST, glow: GLOW }, KINDS = Object.keys(KIND);
+  // Who is driving. All three are his from the start and never come out of a chest. id is also the name of the file somebody comes in: Dad has none, he comes with the game (dad.js).
+  const MAN = [{ id: '', name: 'Dad', p: 0 }, { id: 'danny', name: 'Danny', p: 0 }, { id: 'jordan', name: 'Jordan', p: 0 }];
+  const KIND = { car: CAR, paint: PAINT, finish: FINISH, deco: DECO, bump: BUMP, hat: HAT, top: TOP, style: STYLE, boost: BOOST, glow: GLOW, man: MAN }, KINDS = Object.keys(KIND);
 
-  const fresh = () => ({ car: 0, paint: 0, finish: 0, deco: 0, bump: 0, hat: 0, top: 0, style: 0, boost: 0, glow: 0 });
+  const fresh = () => ({ car: 0, paint: 0, finish: 0, deco: 0, bump: 0, hat: 0, top: 0, style: 0, boost: 0, glow: 0, man: 0 });
   // Whether he has it. Things that cost nothing are his already; the old paints still come with distance, as they always did.
   const free = (k, i, save) => { const q = KIND[k][i]; return !!q && ((q.p === 0 && !q.how && !q.won) || (q.won && (save.lvl | 0) > q.won) || (q.at !== undefined && Math.max(save.best | 0, save.far | 0) >= q.at)); };
   const has = (k, i, save) => free(k, i, save) || !!(save.own && save.own[k] && save.own[k].includes(i));
@@ -97,5 +99,5 @@
   const GIFTS = [[3, 0], [6, 0], [9, 1], [12, 2], [16, 1], [20, 2], [25, 1], [30, 2]];
   const gift = (i) => GIFTS[i] || [30 + (i - GIFTS.length + 1) * 6, (i - GIFTS.length) % 3 === 2 ? 2 : 1];
 
-  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, STYLE, BOOST, GLOW, CHEST, GRADE, fresh, free, has, shut, give, swap, inside, draw, grade, gift };
+  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, STYLE, BOOST, GLOW, MAN, CHEST, GRADE, fresh, free, has, shut, give, swap, inside, draw, grade, gift };
 });

@@ -294,13 +294,17 @@
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = o.clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping; t.colorSpace = o.data ? T.NoColorSpace : T.SRGBColorSpace; t.anisotropy = o.aniso || LS.aniso || 4; return t;
   };
   LS.pics = {};
-  LS.loadPics = () => Promise.all(Object.entries(window.PICS).filter(([name]) => !LS.pics[name]).map(async ([name, src]) => {        // dirt, road and noise, from textures.js
-    const im = new Image(); im.src = src; await im.decode(); const t = new T.Texture(im); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = /_n$|noise/.test(name) ? T.NoColorSpace : T.SRGBColorSpace; t.anisotropy = name === 'noise' ? 1 : LS.aniso || 4; t.needsUpdate = true; LS.pics[name] = t; if (name === 'noise') U.uNoise.value = t;
-  }));
+  const opened = {}, open = (name) => opened[name] || (opened[name] = (async () => {        // dirt, road and noise, from textures.js. Each is opened once, however many ask for it
+    const im = new Image(); im.src = window.PICS[name]; await im.decode(); const t = new T.Texture(im); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = /_n$|noise/.test(name) ? T.NoColorSpace : T.SRGBColorSpace; t.anisotropy = name === 'noise' ? 1 : LS.aniso || 4; t.needsUpdate = true; LS.pics[name] = t; if (name === 'noise') U.uNoise.value = t;
+  })().catch((e) => { opened[name] = null; throw e; }));
+  LS.loadPics = () => Promise.all(Object.keys(window.PICS).map(open));
 
   // The kitchen's models and pictures are only fetched when he goes there.
   let home_ = null; const add = (src) => new Promise((ok, no) => { const q = document.createElement('script'); q.src = src; q.onload = ok; q.onerror = () => no(new Error('no ' + src)); document.head.append(q); });
   LS.loadHome = () => home_ || (home_ = Promise.all(['home_models.js', 'home_pics.js', 'home2_models.js', 'garden_models.js', 'garden_pics.js'].map(add)).then(() => LS.loadPics()).then(() => { LS.homeReady = true; }).catch((e) => { home_ = null; throw e; }));
+  // So are Danny and Jordan, one file each, named after them. Dad comes with the game, and his name is left blank.
+  const sent = {}; LS.manHere = (id) => !!(id ? window.MEN && window.MEN[id] : window.DAD) && !!LS.pics[id || 'dad'];
+  LS.loadMan = (id) => (!id || LS.manHere(id) ? Promise.resolve() : sent[id] || (sent[id] = add(id + '.js').then(() => open(id)).then(() => { if (!LS.manHere(id)) throw new Error('no ' + id); }).catch((e) => { sent[id] = null; throw e; })));
 
   const made = {};
   LS.dot = () => made.dot || (made.dot = LS.tex(canvas(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 63); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.72)'); g.addColorStop(0.7, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }), { clamp: true, data: true, aniso: 1 }));
