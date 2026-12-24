@@ -1,0 +1,144 @@
+/* Long Shot 2: racing people on other phones.
+   A small relay (relay/relay.py) passes messages between the phones in one room and keeps nothing. Each phone drives its own car, tells the others
+   where it is about twelve times a second, and draws theirs where they must have got to by now. */
+(function () {
+  'use strict';
+  const LS = window.LS, Sim = window.Sim, K = LS.Looks, { clamp, wrap, REST, UP_IDS } = Sim;
+  const local = !location.hostname || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname), asked_ = new URLSearchParams(location.search), WHERE = (local && asked_.get('relay')) || window.RELAY || '';
+  const RULES = Sim.RULES | 0, EVERY = 1 / 12, STALE = 0.8, ROLL = 0.45, WIPE = 1.6, GONE = 3, LETTERS = 'ACDEFGHJKMNPQRTUVWXY34679';      // seconds: between messages, before a car that has gone quiet starts to slow (and how fast it does), to draw the curtain, before the computer takes their wheel
+  const code = (t) => { const s = String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s.length >= 4 && s.length <= 8 ? s : ''; }, some = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => LETTERS[v % LETTERS.length]).join('');
+  // Whatever arrives, it comes out as a number in range
+  const num = (v, a, b) => { v = +v; return v >= a ? (v <= b ? v : b) : a; }, int = (v, a, b) => Math.round(num(v, a, b)), ms = () => performance.now(), r2 = (v) => Math.round(v * 100) / 100;
+  const KEY = (() => { let k = ''; try { k = sessionStorage.getItem('ls-phone') || ''; } catch (e) { /* storage is off */ } if (!/^[A-Z0-9]{16}$/.test(k)) { k = some(16); try { sessionStorage.setItem('ls-phone', k); } catch (e) { /* the same */ } } return k; })();
+
+  let act = null, ws = null, room = '', want = false, online = false, seat = -1, folk = {}, last = 0, sent = 0, tries = 0, heard = 0, again = 0, beat = 0, note = '', off = null, drops = 0, lag = 0, pings = [], go = null, state = { ready: false, race: false, n: 1 }, readyAt = 0, typed = null, wait = 0, look = 0;
+  const server = () => ms() + off, say = (o) => { if (ws && ws.readyState === 1 && online) ws.send(JSON.stringify(o)); };
+
+  /* ---------- who they are ---------- */
+  // What another phone says about itself. Nothing in it is trusted to be the right shape.
+  function tidy(q) {
+    q = q && typeof q === 'object' ? q : {}; const up = {}, show = {}, wear = K.fresh(), u = q.up || {}, w = q.wear || {}, h = q.show || {};
+    for (const id of UP_IDS) { up[id] = int(u[id], 0, 99); if (h[id] !== undefined) show[id] = int(h[id], 0, 8); } for (const k of Object.keys(wear)) wear[k] = int(w[k], 0, K.KIND[k].length - 1);
+    const save = { up, show, wear, own: {}, paint: int(q.paint, 0, K.PAINT.length - 1), plate: String(q.plate || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 8) };
+    return { save, id: K.MAN[wear.man].id, ready: !!q.ready, race: !!q.race, n: int(q.n, 1, 4), old: int(q.v, 0, 9999) !== RULES, away: 0 };
+  }
+  function mine() { const s = act.save(), show = {}; for (const id of UP_IDS) if (s.show && s.show[id] !== undefined) show[id] = s.show[id]; return { v: RULES, ready: state.ready, race: state.race, n: state.n, up: s.up, show, wear: s.wear, paint: s.paint, plate: s.plate }; }
+  // What the others were last told about him, so a new driver or a new coat of paint gets to them as well
+  const sig = () => { const s = act.save(); return JSON.stringify([s.wear, s.paint, s.plate, s.show, s.up]); }; let told = '';
+  const tellState = () => { told = sig(); say({ st: mine() }); }, others = () => Object.keys(folk).map(Number).sort((a, b) => a - b).map((i) => folk[i]), here = () => others().filter((p) => !p.away && !p.race && !p.old), changed = () => { if (act && act.lobby()) act.refresh(); };
+  // Two of the same driver: the second one gets a number
+  function name(p) { const c = act.race().CREW, n = c[p.id].name, same = [{ id: act.race().idOf(act.save()), i: seat }, ...others()].filter((q) => q.id === p.id && q.i < p.i).length; return same ? `${n} ${same + 1}` : n; }
+
+  /* ---------- the line to the relay ---------- */
+  // The end of a line, whether it said so or not. A phone that was in his messages for a while can come back with a dead one that still looks open, so silence counts as well.
+  const lost_ = (w) => { if (w !== ws) return; ws = null; if (online) drops++; if (online) for (const p of others()) p.away = p.away || ms(); online = false; clearInterval(beat); if (!want) return; if (!note) note = tries ? 'No line to the others. Trying again' : 'Finding the others'; again = setTimeout(connect, Math.min(8000, 400 * Math.pow(2, tries++))); if (tries > 1) changed(); };
+  const cut = () => { const w = ws; if (!w) return; w.onmessage = w.onclose = null; try { w.close(4001); } catch (e) { /* it is gone already */ } lost_(w); }, deaf = (s) => { if (ws && online && ms() - heard > s * 1000) cut(); };
+  function connect() {
+    clearTimeout(again); if (!want || (ws && ws.readyState < 2)) return; let w; try { w = ws = new WebSocket(WHERE); } catch (e) { ws = null; note = 'No line to the others. Trying again'; again = setTimeout(connect, Math.min(8000, 400 * Math.pow(2, tries++))); changed(); return; }
+    const late = setTimeout(() => w.close(), 8000);
+    w.onopen = () => w.send(JSON.stringify({ j: room, k: KEY, st: mine() }));
+    w.onmessage = (e) => { clearTimeout(late); heard = ms(); let m; try { m = JSON.parse(e.data); } catch (q) { return; } if (w === ws && m && typeof m === 'object') take(m); };
+    w.onclose = () => { clearTimeout(late); lost_(w); };
+  }
+  function take(m) {
+    if ('b' in m) { if (Array.isArray(m.b)) feed(m.b, m.f); else if (m.b && typeof m.b === 'object') event(m.b, m.f); return; }
+    if ('p' in m) { const t = ms(), rtt = t - m.p; if (!(rtt >= 0 && rtt < 5000)) return; pings.push([rtt, m.t + rtt / 2 - t]); if (pings.length > 9) pings.shift(); const best = pings.slice().sort((a, b) => a[0] - b[0]).slice(0, 3), o = best.reduce((a, q) => a + q[1], 0) / best.length; off = off === null || !go || link.clock() < -1.5 ? o : off + clamp(o - off, -4, 4); lag = best[0][0]; return; }      // in a race the clock only ever creeps
+    if (m.no) { note = { full: 'That room is full: three at a time', busy: 'Too many races on just now. Try again in a bit', rest: 'Racing other phones is having a rest until the 1st' }[m.no] || 'Could not get in'; want = false; if (m.no === 'full') { room = ''; act.save().room = ''; act.keep(); } changed(); return; }
+    if ('you' in m) { seat = m.you; online = true; tries = 0; note = ''; const was = folk; folk = {}; for (const q of m.in || []) arrive(q, was); if (off === null) off = m.t - ms(); if (m.marks && m.marks.go && !go) last = Math.max(last, m.marks.go.n | 0); pings = []; for (const w of [0, 130, 260, 390, 520, 1000, 1500, 2000, 3000]) setTimeout(ping, w);      /* spread out, so one hiccup on the line does not spoil the lot */ clearInterval(beat); beat = setInterval(() => { ping(); if (!document.hidden) deaf(11); }, 4000); changed(); return; }
+    if (m.in) { for (const q of m.in) arrive(q, folk); act.sound('bell'); changed(); return; }
+    if (m.st && folk[m.f]) { const p = folk[m.f], q = tidy(m.st); if (q.n !== p.n) state.n = q.n; q.i = m.f; folk[m.f] = q; if (q.ready && !p.ready) act.sound('tap'); fetch_(q); changed(); tryGo(); return; }
+    if ('away' in m) { if (folk[m.away]) folk[m.away].away = ms(); changed(); return; }
+    if ('out' in m) { delete folk[m.out]; changed(); tryGo(); return; }
+    if (m.m === 'go') begin(m);
+  }
+  function arrive([i, st], was) { const p = tidy(st), q = was[i]; p.i = i; if (!q && p.n && !go && !state.ready) state.n = p.n; folk[i] = p; fetch_(p); }
+  const fetch_ = (p) => { LS.dreamFor(p.save); LS.loadMan(p.id).catch(() => {}); }, ping = () => say({ p: ms() });
+
+  /* ---------- ready, steady ---------- */
+  function ready(v) { state.ready = v; readyAt = ms(); tellState(); changed(); if (v) { ping(); setTimeout(ping, 160); setTimeout(ping, 420); tryGo(); setTimeout(changed, 10100); } }
+  const tryGo = () => { const q = here(); if (state.ready && q.length && q.every((p) => p.ready)) stamp(q); };
+  // Everybody is ready. Whoever says so first settles who is in it, where it is and when it starts, for all of them.
+  function stamp(q) { if (sent > last || go) return; sent = last + 1; const in_ = [{ i: seat }, ...q].map((p) => p.i).sort((a, b) => a - b), rest = act.race().crew(act.save(), q).slice(0, Math.max(0, 3 - in_.length)); say({ m: 'go', n: sent, d: { n: state.n, seed: Math.floor(Math.random() * 1e9), s: [...in_, ...rest.map((c) => [c.id, r2(c.skill)])] } }); setTimeout(() => { if (sent > last) sent = last; }, 4000); }
+  function begin(m) {
+    if (!((m.n | 0) > last)) return; last = m.n | 0; const d = m.d, race = act.race(); if (!d || !Array.isArray(d.s) || !d.s.includes(seat) || go) { changed(); return; } const T0 = m.t + (WIPE + race.PAN + race.COUNT) * 1000; if (server() > T0 + 2000) return;
+    const s_ = d.s.slice(0, 3), men = s_.filter((q) => typeof q === 'number'), used = {}, seats = s_.map((q) => {
+      if (q === seat) return { kind: 'me', save: act.save() }; if (typeof q === 'number' && folk[q]) return { kind: 'net', save: folk[q].save, id: folk[q].id, name: name(folk[q]) };
+      const id = Array.isArray(q) && race.CREW[q[0]] ? q[0] : Object.keys(race.CREW).find((k) => !used[k]); used[id] = 1; return race.cpu(id, Array.isArray(q) ? num(q[1], 0, 1) : 0.8);
+    });
+    go = { T0, slots: s_, men }; state.ready = false; state.race = true; act.save().roomT = 0; tellState(); wait = 0; act.toRace(int(d.n, 1, 4), { seed: int(d.seed, 0, 1e9), seats, host: Math.min(...men) === seat, link });
+  }
+
+  /* ---------- in the race ---------- */
+  const link = {
+    clock: () => (server() - go.T0) / 1000, send: (b) => say({ b }), over() { go = null; state.race = false; tellState(); },
+    // Where this phone's cars are: the player's, and the computer's if this phone is looking after them
+    tick(dt, t, seats, me, run, view, pull, host) {
+      look -= dt; if (look <= 0) { look = 0.4; who(seats); } wait -= dt; if (wait > 0) return; wait = t < -0.4 ? 0.25 : run.done ? 0.8 : EVERY;
+      for (const s of seats) { if (s !== me && !(s.kind === 'cpu' && host)) continue; const r = s === me ? run : s.run || s.view, on = r.phase === 'drive', q = on ? r : s === me && r.v < 0.1 ? view : r, f = (r.air ? 1 : 0) | (r.burn > 0 ? 2 : 0) | (r.shove > 0 ? 4 : 0) | (r.tumble > 0 ? 8 : 0) | (r.done ? 16 : 0) | (r.wet > 0 || r.oil > 0 ? 32 : 0) | (on ? 64 : 0) | (r.stun > 0 ? 128 : 0); say({ b: [s.i, Math.round(t * 1000) / 1000, r2(q.s), r2(q.x), r2(q.y), r2(r.v), r2(r.vx), r2(r.vy), r2(wrap(r.th)), r2(wrap(r.yaw)), r2(r.jx), f, r2(on ? 0 : s === me ? pull : s.pull)] }); }
+    },
+    // Somebody else's car, drawn where it must be by now, and eased over whatever the last guess got wrong
+    move(s, dt, t) {
+      const q = s.net, v = s.view; if (!q) return; const g = guess(q, t, v.track), f = Math.exp(-dt / 0.12); for (const k of ERR) q['e' + k] *= f; const on = !!(q.f & 64);
+      v.phase = on ? 'drive' : 'sling'; v.s = g.s + q.es; v.x = g.x + q.ex; v.y = Math.max(g.y + q.ey, v.track.ground(v.s, v.x) + REST - 0.25); v.th = q.th + q.eth; v.yaw = q.yaw + q.eyaw; v.v = g.v; v.vx = q.vx; v.vy = q.vy; v.jx += (q.jx - v.jx) * Math.min(1, dt * 12); v.air = !!(q.f & 1); v.burn = q.f & 2 ? 0.5 : 0; v.shove = q.f & 4 ? 0.5 : 0; v.tumble = q.f & 8 ? 0.5 : 0; v.done = !!(q.f & 16); v.wet = q.f & 32 ? 0.5 : 0; v.stun = q.f & 128 ? 0.3 : 0; v.airT = v.air ? v.airT + dt : 0; s.pull = on ? 0 : q.pull; s.at = on ? v.s : 0;
+    },
+  };
+  const ERR = ['s', 'x', 'y', 'th', 'yaw'];
+  function guess(q, t, tr) {
+    const d = clamp(t - q.T, 0, 6), late = Math.max(0, d - STALE), fade = Math.exp(-late * ROLL), k = Math.min(d, STALE) + (1 - fade) / ROLL, s = q.s + q.v * k, x = q.x + q.vx * Math.min(k, 0.3), g = tr.ground(s, x) + REST; if (!(q.f & 1)) return { s, x, y: g + q.dy, v: q.v * fade };
+    const G = Sim.G * Sim.ROOMS[tr.map.rooms[0].room].g; return { s, x, y: Math.max(g, q.y + q.vy * k - 0.5 * G * k * k), v: q.v * fade };
+  }
+  function feed(p, from) {
+    const race = act.race(), s = go && race.on && race.seats[p[0]]; if (!s || s === race.me || p.length < 13) return; const own = go.slots[s.i] === from; if (own ? s.kind !== 'net' : s.kind !== 'cpu' || race.host || from !== boss()) return;      // only whoever is driving it, or looking after it, says where it is
+    const q = s.net || (s.net = { T: -99, es: 0, ex: 0, ey: 0, eth: 0, eyaw: 0 }), T = num(p[1], -60, 9999), t = link.clock(); if (T <= q.T) return; const tr = s.view.track, a = q.T > -99 ? Object.assign(guess(q, t, tr), { th: q.th, yaw: q.yaw }) : null;
+    q.T = T; q.s = num(p[2], -20, 20000); q.x = num(p[3], -30, 30); q.y = num(p[4], -500, 500); q.v = num(p[5], -20, 140); q.vx = num(p[6], -40, 40); q.vy = num(p[7], -90, 90); q.th = num(p[8], -7, 7); q.yaw = num(p[9], -7, 7); q.jx = num(p[10], -1, 1); q.f = int(p[11], 0, 255); q.pull = num(p[12], 0, 1); q.dy = q.f & 1 ? 0 : clamp(q.y - tr.ground(q.s, q.x) - REST, -0.4, 0.6);
+    if (a) { const b = guess(q, t, tr); q.es += a.s - b.s; q.ex += a.x - b.x; q.ey += a.y - b.y; q.eth = wrap(q.eth + a.th - q.th); q.eyaw = wrap(q.eyaw + a.yaw - q.yaw); if (Math.abs(q.es) > 30 || Math.abs(q.ey) > 14) for (const k of ERR) q['e' + k] = 0; }
+  }
+  const lost = (i) => i !== seat && (!online || !folk[i] || (folk[i].away && ms() - folk[i].away > GONE * 1000)), boss = () => { for (const i of go.men) if (!lost(i)) return i; return seat; };
+  // Whose line has dropped: the computer drives for them until they are back
+  function who(seats) { const race = act.race(); for (const s of seats) { const i = go.slots[s.i]; if (typeof i === 'number' && i !== seat) race.wheel(s.i, !lost(i)); } race.host = boss() === seat; }
+  const KNOWN = { tip: 1, spill: 1, throw: 1, hit: 1, smash: 1, slip: 1, fin: 1 };
+  function event(m, from) {
+    const race = act.race(); if (!go || !race.on || !KNOWN[m.e] || !go.men.includes(from)) return; const n = race.seats.length - 1, o = { e: m.e, i: int(m.i, 0, n), o: int(m.o, -1, n), by: int(m.by, 0, n), n: int(m.n, 0, 2), id: int(m.id, 0, 1e7), h: m.h ? 1 : 0, s: num(m.s, -50, 20000), x: num(m.x, -30, 30), T: num(m.T, 0.3, 3), t: num(m.t, 0, 9999) };
+    if (race.seats[o.i] === race.me) return; race.told(o);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !want) return; awake(); pings = []; heard = ms(); if (ws && online) { for (let i = 0; i < 4; i++) setTimeout(ping, i * 120); setTimeout(() => deaf(2.4), 2600); } else { tries = 0; connect(); } });
+
+  /* ---------- the panel ---------- */
+  // The screen stays on while he waits for somebody. Not every phone can.
+  let lock = null; const awake = () => { try { if (want && !lock && navigator.wakeLock && !document.hidden) { lock = navigator.wakeLock.request('screen'); lock.then((l) => { if (want) l.addEventListener('release', () => { lock = null; }); else { lock = null; l.release(); } }, () => { lock = null; }); } } catch (e) { lock = null; } }, asleep = () => { const l = lock; lock = null; if (l) l.then((q) => q.release()).catch(() => {}); };
+  function enter(a) { act = a; if (!N.can || LS.Lobby.stranger(act.save())) return; const s = act.save(); state.n = (s.race && s.race.n) || state.n; if (!room && s.room) room = code(s.room); if (room && !want) { note = ''; want = true; tries = 0; connect(); awake(); } else if (online) tellState(); }
+  function leave() { if (go) return; want = false; asleep(); state.ready = false; note = ''; typed = null; clearTimeout(again); clearInterval(beat); const w = ws; ws = null; online = false; folk = {}; if (w) w.close(1000); }
+  function join(c) { leave(); room = c; act.save().room = c; act.keep(); last = sent = 0; if (c) { want = true; tries = 0; connect(); awake(); } changed(); }
+  // After the #, where it stays put if the phone has an older game and opens itself again to change over
+  const url = () => location.origin + location.pathname + '#race=' + room, hash = () => code((/[#&]race=([a-z0-9]+)/i.exec(location.hash) || [])[1]);
+  async function share() {
+    if (!room) join(some(5)); act.save().roomT = Date.now(); act.keep(); const q = { title: 'Long Shot', text: `Race me on Long Shot! Open the game, press Race, then "I have a code", and type ${room}. Or just tap this:`, url: url() }; act.sound('tap');      // when it was sent: a phone that threw the game out while he was in his messages comes straight back here
+    try { if (navigator.share) { await navigator.share(q); return; } await navigator.clipboard.writeText(`${q.text} ${q.url}`); note = 'Copied. Paste it in a message to them'; } catch (e) { if (e && e.name === 'AbortError') return; note = `Tell them to press Race, then "I have a code", and type ${room}`; } changed(); setTimeout(() => { if (/^(Copied|Tell)/.test(note)) { note = ''; changed(); } }, 9000);
+  }
+  // The way in, in three steps, with the one they are on lit up: send it, they turn up, everybody presses Ready.
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }, btn = (cls, t, f) => { const b = el('button', cls, t); b.onclick = f; return b; };
+  const steps = (k, list) => { const o = el('ol', 'how3'); list.forEach((t, i) => o.append(el('li', i + 1 < k ? 'done' : i + 1 === k ? 'on' : '', `<span>${t}</span>`))); return o; }, both = (q) => `${q.map(name).join(' and ')} ${q.length > 1 ? 'are' : 'is'}`;
+  // A code, or the whole message it came in
+  const read = (t) => code((/race=([a-z0-9]+)/i.exec(t) || [0, t])[1]);
+  function panel(body, foot, save, a, n) {
+    act = a; const box = el('div', 'room col'), top = el('div', 'top'), alone = btn('big calm', 'On my own', () => act.toRace(online ? state.n : n)); state.n = online ? state.n : n; if (online && told !== sig()) tellState();
+    if (!room) {
+      box.append(el('p', '', 'Race each other, each on your own phone'), steps(1, ['Press <b>Invite</b> and send them the message', 'They open it, and turn up here', 'You all press <b>Ready</b>']));
+      if (typed === null) box.append(btn('mini', 'I have a code', () => { typed = ''; act.sound('tap'); act.refresh(); const i = document.querySelector('.room input'); if (i) i.focus(); }));
+      else { const i = el('input'), row = el('div', 'top type'); i.maxLength = 300; i.placeholder = 'Code'; i.value = typed; i.autocapitalize = 'characters'; i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('aria-label', 'Race code'); const ok = () => { const c = read(i.value); if (!c) { act.sound('no'); i.focus(); return; } typed = null; act.sound('tap'); join(c); }; i.oninput = () => { typed = i.value; }; i.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); }; row.append(i, btn('mini', 'Join', ok), btn('mini dull', 'Never mind', () => { typed = null; act.refresh(); })); box.append(row); }
+      body.append(box); if (note) body.append(el('p', 'line bad', note)); foot.append(alone, btn('big', 'Invite', share)); return;
+    }
+    const q = here(), all = others(), slow = q.filter((p) => !p.ready), set = q.filter((p) => p.ready), names = slow.map(name).join(' and '), old = all.find((p) => p.old), out = btn('mini dull', 'Leave', () => { act.sound('tap'); room = ''; act.save().room = ''; act.keep(); leave(); changed(); });
+    top.append(el('p', '', `Race code<b>${room}</b>`)); if (q.length && all.length < 2) top.append(btn('mini', 'Invite', share)); top.append(out); box.append(top); body.append(box);
+    if (!q.length) box.append(steps(2, ['Send them the message', 'They open it, or press <b>Race</b> on their phone and type that code', 'You all press <b>Ready</b>']));
+    const line = note || (!online ? 'Getting through to the others' : old ? `${name(old)} has an older version of the game. Shut it and open it again there` : !all.length ? 'Nobody else is here yet' : !q.length ? `${both(all)} on the way back` : state.ready ? `Waiting for ${names || 'the start'}${names ? ' to press Ready' : ''}` : slow.length ? `${both(q)} here. Press Ready, and it starts when everybody has` : `${both(set)} ready. Press Ready to start`);
+    box.append(el('p', 'now' + (note ? ' bad' : q.length ? ' good' : ''), line)); if (q.length && !state.ready) body.append(el('p', 'line', 'This code stays yours. Next time you all just press Race.'));
+    if (!q.length) { foot.append(alone, btn('big', 'Invite', share)); return; }
+    if (!state.ready) foot.append(btn('big' + (slow.length ? '' : ' call'), 'Ready', () => { act.sound('tap'); ready(true); })); else { foot.append(btn('big calm', 'Not ready', () => { act.sound('tap'); ready(false); })); if (slow.length && slow.length < q.length && ms() - readyAt > 10000) foot.append(btn('big', `Go without ${names}`, () => stamp(q.filter((p) => p.ready)))); }
+  }
+  const N = LS.Net = {
+    can: !!WHERE && 'WebSocket' in window, asked: code(asked_.get('race')) || hash(), hash, back: (save) => (Date.now() - (save.roomT || 0) < 9e5 && code(save.room)) || '', enter, leave, join, panel, tidy, get room() { return room; }, get online() { return online; }, get lag() { return lag; }, get off() { return off; }, get drops() { return drops; }, get seat() { return seat; }, get racing() { return !!go; }, get n() { return online && others().length ? state.n : 0; },
+    pick(v) { state.n = v; if (online) tellState(); }, to(c) { room = c; last = sent = 0; }, ready, get folk() { return folk; }, line: () => ws, drop() { if (ws) ws.close(4000); },
+    people() { const race = act.race(), s = act.save(), id = race.idOf(s), me = { me: true, id, i: seat, ready: state.ready }; me.name = seat < 0 ? race.CREW[id].name : name(me); return [me, ...others().map((p) => ({ id: p.id, name: name(p), ready: p.ready, away: p.away, race: p.race, old: p.old }))]; },
+  };
+})();

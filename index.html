@@ -7,14 +7,14 @@
 <meta name="theme-color" content="#17130D">
 <meta name="robots" content="noindex">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="made" content="24 December, 22:30">
+<meta name="made" content="24 December, 23:22">
 <meta name="description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="f/fonts.2031490b6e.css">
-<link rel="stylesheet" href="f/style.0f1f2ba391.css">
-<script>window.FILES = {"classic_models.js":"f/classic_models.2027f3da3c.js","danny.js":"f/danny.58b5096aec.js","garden_models.js":"f/garden_models.951c9461ee.js","garden_pics.js":"f/garden_pics.78d5566324.js","home2_models.js":"f/home2_models.05683f8d9b.js","home_models.js":"f/home_models.4f1a27e896.js","home_pics.js":"f/home_pics.f4df0f4870.js","jordan.js":"f/jordan.ebf0e6ac36.js","moon_face.jpg":"f/moon_face.c6b6d0fab5.jpg","moon_models.js":"f/moon_models.ef7021aa49.js","palace_models.js":"f/palace_models.f3753b78b1.js","yard_pics.js":"f/yard_pics.c7245861b0.js"};</script>
-<script>window.RACE = 'off'; window.ROOMS = 'off'; window.LIGHT = 'now';</script>
+<link rel="stylesheet" href="f/style.0d96998b20.css">
+<script>window.FILES = {"classic_models.js":"f/classic_models.2027f3da3c.js","danny.js":"f/danny.58b5096aec.js","den_models.js":"f/den_models.8ac24bd41e.js","den_pics.js":"f/den_pics.fd570ba6b5.js","garden_models.js":"f/garden_models.951c9461ee.js","garden_pics.js":"f/garden_pics.78d5566324.js","hall_models.js":"f/hall_models.a39c5ada1e.js","hall_pics.js":"f/hall_pics.2e60276d28.js","home2_models.js":"f/home2_models.05683f8d9b.js","home_models.js":"f/home_models.4f1a27e896.js","home_pics.js":"f/home_pics.f4df0f4870.js","jordan.js":"f/jordan.ebf0e6ac36.js","lounge_models.js":"f/lounge_models.e412a1d72d.js","lounge_pics.js":"f/lounge_pics.0fb286fb08.js","moon_face.jpg":"f/moon_face.c6b6d0fab5.jpg","moon_models.js":"f/moon_models.ef7021aa49.js","palace_models.js":"f/palace_models.f3753b78b1.js","yard_pics.js":"f/yard_pics.c7245861b0.js"};</script>
+<script>window.RACE = 'on'; window.ROOMS = 'on'; window.LIGHT = 'pick'; window.LOOK = 'now'; window.RELAY = 'wss://race.solusfx.co.uk';</script>
 <meta property="og:type" content="website">
 <meta property="og:title" content="Long Shot">
 <meta property="og:description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
@@ -72,7 +72,7 @@
     <div id="grid"></div>
   </section>
   <button id="play" class="big">Play</button>
-  <button id="race" class="big"><span class="ico"></span>Race</button>
+  <button id="race" class="big"><span class="ico"></span><span class="t">Race<small>Multiplayer</small></span></button>
 
   <section id="result" aria-label="How far you got">
     <h2><b>0</b><i>m</i></h2>
@@ -103,18 +103,19 @@
 /* If one of the files does not arrive it cannot start, so the page opens itself again. After a few goes it leaves that to him. */
 (function () {
   var n = +(/[?&]again=(\d+)/.exec(location.search) || [0, 0])[1];
-  function again(k) { location.replace(location.pathname + '?again=' + k); }
+  function again(k) { var r = /[?&#](race=\w+)/.exec(location.search + location.hash); location.replace(location.pathname + '?again=' + k + (r ? '#' + r[1] : '')); }      /* whoever came by a race link still gets there */
   addEventListener('error', function (e) {
     var s = e.target, p; if (window.LongShotStop || !s || !(s.tagName === 'SCRIPT' && s.parentNode === document.body || s.tagName === 'LINK' && s.rel === 'stylesheet')) return;
     window.LongShotStop = true; if (n < 4) return setTimeout(again, [300, 1500, 4000, 8000][n], n + 1);
     p = document.querySelector('#load p'); if (p) p.textContent = 'Part of the game did not arrive. Tap to try again'; addEventListener('click', function () { again(0); });
   }, true);
-  addEventListener('load', function () { if (location.search && !window.LongShotStop) history.replaceState(null, '', location.pathname); });
+  addEventListener('load', function () { if ((location.search || location.hash) && !window.LongShotStop) history.replaceState(null, '', location.pathname); });
 })();
 </script>
 <script src="f/start.177a9d7515.js"></script>
 <script src="f/three.434f0f9b16.js"></script>
 <script src="f/sim.1f9cc9f645.js"></script>
+<script src="f/rooms_road.e94bcbb9d4.js"></script>
 <script src="f/looks.00ed1ac923.js"></script>
 <script src="f/code.a8acbd10d6.js"></script>
 <script src="f/models.843b6b05d9.js"></script>
@@ -126,6 +127,7 @@
 <script src="f/styles.3c9618c958.js"></script>
 <script src="f/world.ee9c9a8804.js"></script>
 <script src="f/kitchen.02ffdbb796.js"></script>
+<script src="f/rooms.52b343e075.js"></script>
 <script src="f/roam.323ab10ed8.js"></script>
 <script src="f/far.8294825a37.js"></script>
 <script src="f/driver.0eb1ade0cd.js"></script>
@@ -139,10 +141,10 @@
 <script src="f/sfx.3a68fef4ed.js"></script>
 <script src="f/sound.aa8d5c2961.js"></script>
 <script src="f/race.5ef5770826.js"></script>
-<script src="f/net.6fd1e60493.js"></script>
+<script src="f/net.0d4ee0fbc9.js"></script>
 <script src="f/panels.82fac23d27.js"></script>
-<script src="f/lobby.14e5b59107.js"></script>
-<script src="f/ui.e25a4de583.js"></script>
-<script src="f/main.4b2767e4dd.js"></script>
+<script src="f/lobby.e2db6e34d7.js"></script>
+<script src="f/ui.4f5de6f429.js"></script>
+<script src="f/main.894a6957c0.js"></script>
 </body>
 </html>
