@@ -17,7 +17,9 @@
   // The phone keeps its own copy of the game. When a newer one has come down, say so; the game opens it at a quiet moment (turnOver in main.js).
   const N = navigator.serviceWorker; let had = !!N.controller, reg = null, asked = 0;
   N.addEventListener('controllerchange', () => { if (!had) { had = true; return; } S.fresh = true; if (S.newer) S.newer(); });
-  addEventListener('load', () => N.register('sw.js').then((r) => { reg = r; asked = Date.now(); }).catch(() => {}));
-  // A phone can leave the game open for days without loading it again, so look for a newer one when he comes back to it, once an hour at most.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && reg && Date.now() - asked > 36e5) { asked = Date.now(); reg.update().catch(() => {}); } });
+  addEventListener('load', () => N.register('sw.js').then((r) => { reg = r; asked = Date.now(); return r.update(); }).catch(() => {}));
+  // A phone can leave the game open for days without loading it again, so look for a newer one when he comes back to it, every ten minutes at most.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && reg && Date.now() - asked > 6e5) { asked = Date.now(); reg.update().catch(() => {}); } });
+  // For Settings: is this the newest there is?
+  S.check = async () => { if (!reg) return ''; try { await reg.update(); } catch (e) { return S.fresh ? 'here' : 'off'; } return S.fresh ? 'here' : reg.installing || reg.waiting ? 'coming' : 'newest'; };
 })();

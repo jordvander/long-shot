@@ -80,7 +80,8 @@
     /* ----- settings ----- */
     let tray = null, made = null;      // what is showing under Save and Load
     function openSheet(id) { open = id; tray = null; app.classList.add('open'); app.dataset.sheet = id; act.opened(id); sheet.setAttribute('aria-hidden', 'false'); act.sound(id === 'garage' ? 'door' : id === 'map' ? 'paper' : 'whoosh'); body.scrollTop = 0; fill(); if (id === 'map') fill(); }
-    function closeSheet() { if (!open) return; const was = open; open = null; app.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); if (document.activeElement) document.activeElement.blur(); act.sound(was === 'garage' ? 'shut' : was === 'map' ? 'paper' : 'tap'); act.closed(); }
+    function closeSheet() { if (!open) return; const was = open; open = null; newer.hidden = true; app.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); if (document.activeElement) document.activeElement.blur(); act.sound(was === 'garage' ? 'shut' : was === 'map' ? 'paper' : 'tap'); act.closed(); }
+    const newer = $('#newer'); newer.onclick = closeSheet;
     function fill(fresh) {
       const save = act.save(), keepY = fresh ? 0 : body.scrollTop; body.innerHTML = ''; foot.innerHTML = ''; tabs.innerHTML = ''; $('#sheet .side').innerHTML = ''; $('#sheet h3').textContent = { settings: 'Settings', map: 'Map', garage: 'Garage' }[open];
       if (open === 'map') { panels.map(body, save); return; } if (open === 'garage') { purseB.textContent = short(save.coins); panels.tabs(tabs, save); panels.garage(body, save, foot); body.scrollTop = keepY; return; }
@@ -95,7 +96,9 @@
       const show = (w) => { tray = w; fill(); const e = $('.tray', body); if (e) e.scrollIntoView({ block: 'nearest' }); };
       two.append(btn('Save', tray === 'save' ? 'on' : '', () => { made = act.copy(); act.sound('green'); show('save'); }), btn('Load', tray === 'load' ? 'on' : '', () => { act.sound('tap'); show(tray === 'load' ? null : 'load'); }));
       if (tray) { const y = document.createElement('div'); y.className = 'tray'; body.append(y); (tray === 'save' ? saved : loader)(y, btn, twice); }
-      row('Start again').append(twice('Start over', 'Tap again to wipe', '', () => act.wipe())); body.scrollTop = keepY;
+      row('Start again').append(twice('Start over', 'Tap again to wipe', '', () => act.wipe()));
+      const ver = act.version(), made_ = $('meta[name=made]', document); if (ver) { const d = row(`This version<small>From ${made_.content}. <span>Looking for a newer one</span></small>`), e = $('small span', d); ver.then((v) => { e.textContent = { newest: 'It is the newest.', coming: 'A newer one is coming down now.', here: 'A newer one is here. Shut this to get it.', off: 'No signal, so it can\u2019t look for a newer one.' }[v] || ''; }); }
+      body.scrollTop = keepY;
     }
     const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), tell = (s) => `Level ${s.lvl || 1}, ${num(Math.max(s.best | 0, s.far | 0))} m best, ${num(s.coins + (s.owed || 0))}\u00a0coins`, para = (y, h, cls) => { const p = document.createElement('p'); p.innerHTML = h; if (cls) p.className = cls; y.append(p); return p; };
     function saved(y, btn) {
@@ -156,7 +159,7 @@
       },
       routeEnd(n) { const r = $('#route'), M = Sim.level(n); $('.next small', r).textContent = 'Level ' + n; $('.next strong', r).textContent = M.name; $('.next span', r).textContent = num(M.end) + ' m'; r.classList.add('there'); },
       wipe(mid) { const w = $('#wipe'); w.className = ''; void w.offsetWidth; w.className = 'go'; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; setTimeout(mid, calm ? 230 : 420); setTimeout(() => { w.className = ''; }, 900); },
-      load(k) { $('#load i').style.transform = `scaleX(${0.7 + 0.3 * k})`; }, told: () => $('#moment').classList.contains('on'),
+      load(k) { $('#load i').style.transform = `scaleX(${0.7 + 0.3 * k})`; }, told: () => $('#moment').classList.contains('on'), fresh() { if (open) newer.hidden = false; },
 
       /* ----- results ----- */
       result(r) {
