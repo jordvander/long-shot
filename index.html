@@ -7,12 +7,14 @@
 <meta name="theme-color" content="#17130D">
 <meta name="robots" content="noindex">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="made" content="24 December, 16:48">
+<meta name="made" content="24 December, 22:30">
 <meta name="description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="f/fonts.2031490b6e.css">
-<link rel="stylesheet" href="f/style.9f72626201.css">
+<link rel="stylesheet" href="f/style.0f1f2ba391.css">
+<script>window.FILES = {"classic_models.js":"f/classic_models.2027f3da3c.js","danny.js":"f/danny.58b5096aec.js","garden_models.js":"f/garden_models.951c9461ee.js","garden_pics.js":"f/garden_pics.78d5566324.js","home2_models.js":"f/home2_models.05683f8d9b.js","home_models.js":"f/home_models.4f1a27e896.js","home_pics.js":"f/home_pics.f4df0f4870.js","jordan.js":"f/jordan.ebf0e6ac36.js","moon_face.jpg":"f/moon_face.c6b6d0fab5.jpg","moon_models.js":"f/moon_models.ef7021aa49.js","palace_models.js":"f/palace_models.f3753b78b1.js","yard_pics.js":"f/yard_pics.c7245861b0.js"};</script>
+<script>window.RACE = 'off'; window.ROOMS = 'off'; window.LIGHT = 'now';</script>
 <meta property="og:type" content="website">
 <meta property="og:title" content="Long Shot">
 <meta property="og:description" content="No wheels, no engine, one enormous slingshot. How far can you get?">
@@ -38,6 +40,8 @@
     <div id="purse"><span class="ico"></span><b>0</b></div>
   </header>
 
+  <div id="rivals" aria-hidden="true"></div>
+  <div id="place" aria-label="Place"></div>
   <div id="say" aria-live="polite"></div>
   <div id="hint"><span class="hand"></span><p></p></div>
   <div id="stick" aria-hidden="true"><span></span><i></i></div>
@@ -61,11 +65,14 @@
 
   <button id="rocket" aria-label="Fire a rocket"><span class="ico"></span><b>0</b></button>
 
+  <button id="drink" aria-label="Tip your drink out, or throw the empty"><u></u><span class="ico"></span><b></b></button>
+
   <section id="home">
-    <div id="trip"><button id="goal"><span class="no"></span><span class="t"><strong></strong><small></small></span><span class="to"></span></button><button id="garage"><span class="ico"></span>Garage<em hidden></em></button></div>
+    <div id="trip"><button id="goal"><span class="no"></span><span class="t"><strong></strong><small></small></span><span class="to"></span></button><button id="garage"><span class="ico"></span>Garage<em hidden></em></button><button id="yard"><span class="ico"></span>Yard<i><u></u></i></button></div>
     <div id="grid"></div>
   </section>
   <button id="play" class="big">Play</button>
+  <button id="race" class="big"><span class="ico"></span>Race</button>
 
   <section id="result" aria-label="How far you got">
     <h2><b>0</b><i>m</i></h2>
@@ -92,7 +99,6 @@
   <section id="advert"><img src="f/advert.b8045ee56a.jpg" alt="" fetchpriority="low"><span>Ad</span><b></b></section>
   <div id="load"><strong>Long Shot</strong><div><i></i></div><p>Digging a frame out of the scrap</p></div>
 </main>
-<script>window.FILES = {"danny.js":"f/danny.58b5096aec.js","garden_models.js":"f/garden_models.951c9461ee.js","garden_pics.js":"f/garden_pics.78d5566324.js","home2_models.js":"f/home2_models.05683f8d9b.js","home_models.js":"f/home_models.4f1a27e896.js","home_pics.js":"f/home_pics.f4df0f4870.js","jordan.js":"f/jordan.ebf0e6ac36.js"};</script>
 <script>
 /* If one of the files does not arrive it cannot start, so the page opens itself again. After a few goes it leaves that to him. */
 (function () {
@@ -108,29 +114,35 @@
 </script>
 <script src="f/start.177a9d7515.js"></script>
 <script src="f/three.434f0f9b16.js"></script>
-<script src="f/sim.91123d909d.js"></script>
-<script src="f/looks.53e56a5334.js"></script>
-<script src="f/code.41b5389c05.js"></script>
+<script src="f/sim.1f9cc9f645.js"></script>
+<script src="f/looks.00ed1ac923.js"></script>
+<script src="f/code.a8acbd10d6.js"></script>
 <script src="f/models.843b6b05d9.js"></script>
 <script src="f/garage_models.d82003b694.js"></script><script src="f/garage2_models.da07304403.js"></script><script src="f/roller_model.29cafe86c9.js"></script>
 <script src="f/textures.ab91c89d37.js"></script>
 <script src="f/dad.127d923603.js"></script>
 <script src="f/faces.777c320c00.js"></script>
-<script src="f/look.d1ef85a6c3.js"></script>
+<script src="f/look.f36fe2b203.js"></script>
 <script src="f/styles.3c9618c958.js"></script>
-<script src="f/world.4acbe72f59.js"></script>
+<script src="f/world.ee9c9a8804.js"></script>
 <script src="f/kitchen.02ffdbb796.js"></script>
-<script src="f/roam.d86233f8eb.js"></script>
-<script src="f/driver.48f4eebcd8.js"></script>
-<script src="f/car.f3a5925681.js"></script>
-<script src="f/fx.9f46132e28.js"></script>
+<script src="f/roam.323ab10ed8.js"></script>
+<script src="f/far.8294825a37.js"></script>
+<script src="f/driver.0eb1ade0cd.js"></script>
+<script src="f/car.a6121ee797.js"></script>
+<script src="f/fx.a120f95a20.js"></script>
 <script src="f/chest.ac6dc3dc08.js"></script>
+<script src="f/yard.e4f0621cb3.js"></script>
+<script src="f/yardpanel.815de547e1.js"></script>
 <script src="f/trip.0b852b6ee2.js"></script>
 <script src="f/voice.f6b241e17e.js"></script>
-<script src="f/sfx.b5da99f8f0.js"></script>
-<script src="f/sound.bff2031e92.js"></script>
-<script src="f/panels.6cc44c433e.js"></script>
-<script src="f/ui.563b12dca3.js"></script>
-<script src="f/main.3f8b1a1f2c.js"></script>
+<script src="f/sfx.3a68fef4ed.js"></script>
+<script src="f/sound.aa8d5c2961.js"></script>
+<script src="f/race.5ef5770826.js"></script>
+<script src="f/net.6fd1e60493.js"></script>
+<script src="f/panels.82fac23d27.js"></script>
+<script src="f/lobby.14e5b59107.js"></script>
+<script src="f/ui.e25a4de583.js"></script>
+<script src="f/main.4b2767e4dd.js"></script>
 </body>
 </html>
