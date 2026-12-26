@@ -35,7 +35,7 @@
       const stars = act.stars(), ends = el('div', 'ends'), here = save.map, road = el('button', 'way' + (here.k === 'road' ? ' on' : '')), box = el('button', 'way gift'), open = save.lvl > 3 || save.rnd > 0;
       road.innerHTML = `<span class="ico">${LS.icons.road}</span><span><b>The long road</b>${save.best ? 'Best ' + num(save.best) + ' m' : 'How far can you get?'}</span>`; road.onclick = () => act.travel({ k: 'road' });
       box.classList.toggle('shut', !open); box.classList.toggle('on', here.k === 'kitchen'); box.innerHTML = save.seen.home || save.rnd ? `<span class="ico">${LS.icons.present}</span><span><b>The kitchen</b>${save.rnd ? save.kit > 5 ? `${num(save.kit)} m of ${num(Sim.HOME.end)}` : 'Got through it ' + (save.rnd > 1 ? num(save.rnd) + ' times' : 'once') : save.kit > 5 ? `Furthest ${num(save.kit)} m of ${num(Sim.HOME.end)}` : `All the way round, then the garden`}</span>` : `<span class="ico">${LS.icons.present}</span><span><b>${open ? 'Open me' : 'Not yet'}</b>${open ? 'It is for you' : 'Finish level 3'}</span>`;
-      box.onclick = () => { if (!open) { act.sound('no'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); return; } act.travel({ k: 'kitchen', n: Math.max(1, save.rnd + 1) }); }; ends.append(road, box); body.append(ends);
+      box.onclick = () => { if (!open) { act.sound('no'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); return; } act.travel({ k: 'kitchen', n: Math.max(1, save.rnd + 1) }); }; ends.append(road, box); if (LS.farOpen(save)) ends.append(LS.farWay(save, act)); if (LS.roomsBox) LS.roomsBox(ends, save, act, el, num); body.append(ends);
       const top = Math.max(12, save.lvl + 3), W = Math.max(260, body.clientWidth - 24), H = top * GAP + 60, at = []; for (let i = 0; i < top; i++) at.push([W * (0.5 + 0.30 * Math.sin(i * 1.16 + 0.5)), H - 62 - i * GAP]);
       const trail = el('div', 'trail'); trail.style.height = H + 'px'; trail.append(land(W, H, at, top, save.lvl)); body.append(trail);
       for (let n = 1; n <= top; n++) {
@@ -49,7 +49,7 @@
 
     /* ---------- the garage ---------- */
     const TABS = [['chest', 'Chests'], ['car', 'Cars'], ['man', 'Driver'], ['style', 'Style'], ['paint', 'Colour'], ['finish', 'Finish'], ['deco', 'Stickers'], ['glow', 'Glow'], ['boost', 'Boost'], ['parts', 'Parts'], ['bump', 'Bumpers'], ['hat', 'Hats'], ['top', 'Aerial'], ['plate', 'Number plate']];
-    const SAYS = { man: 'Who is in the seat. It drives just the same.', style: 'How the whole car is drawn, driver and all.', glow: 'The light under the car, and the colour of any sticker that moves.', boost: 'What comes out when the rocket fires, or he hits a boost.' }; let tab = 'car', jobs = 0;
+    const SAYS = { man: 'Who is in the seat. It drives just the same.', style: 'How the whole car is drawn, driver and all.', glow: 'The light under the car, and the colour of any sticker that moves.', boost: 'What comes out when the rocket fires, or on a boost.' }; let tab = 'car', jobs = 0;
     function tabs(box, save) {
       const y = box.scrollLeft; box.innerHTML = ''; for (const [k, t] of TABS) { const n = k === 'chest' ? save.box.reduce((a, b) => a + b, 0) : 0, b = el('button', tab === k ? 'on' : '', t + (n ? `<em>${n}</em>` : '')); b.onclick = () => { if (tab === k) return; tab = k; act.sound('tap'); act.dropTrial(); act.refresh(true); act.tabbed(k); }; box.append(b); }
       box.scrollLeft = y; const on = $('.on', box); if (on) { const a = on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2; if (Math.abs(a - y) > box.clientWidth * 0.3) box.scrollLeft = a; }
@@ -65,8 +65,8 @@
         const w = el('div', 'bolted'), any = ['body', 'engine', 'rocket', 'wings', 'coins', 'fuel', 'wheels', 'sling'].filter((id) => Sim.tierOf(id, save.up[id] | 0)); body.append(w); w.append(el('p', 'note', any.length ? 'Pick how each part looks, or hide it. It drives just the same.' : 'Bolt something on first, and you can pick how it looks here.'));
         if (any.some((id) => id !== 'wheels' && id !== 'sling')) { const r = el('div', 'both'), a = el('button', '', 'Just the car'), b = el('button', '', 'Newest of everything'); a.onclick = () => act.strip(true); b.onclick = () => act.strip(false); r.append(a, b); w.append(r); }
         for (const id of any) {
-          const top = Sim.tierOf(id, save.up[id] | 0), on = act.shows(id), c = el('div', 'cards'), U = Sim.UPS[id]; w.append(el('h4', '', U.name), c); for (let t = top; t >= (id === 'sling' || id === 'wheels' ? 1 : 0); t--) {
-            const b = el('button', 'have' + (on === t ? ' on' : ''), `<div class="pic"></div><b>${t ? U.parts[t - 1] : 'Hide it'}</b><span>${on === t ? 'On' : ''}</span>`); b.setAttribute('aria-label', `${U.name}. ${t ? U.parts[t - 1] : 'Hide it'}${on === t ? '. On' : ''}`); if (t) list.push([$('.pic', b), `${id}:${t}`]); else $('.pic', b).innerHTML = `<i>${LS.icons.none}</i>`; b.onclick = () => act.wearPart(id, t); c.append(b);
+          const top = act.newest(id), on = act.lookNo(id), c = el('div', 'cards'), U = Sim.UPS[id]; w.append(el('h4', '', U.name), c); for (let t = top; t >= (id === 'sling' || id === 'wheels' ? 1 : 0); t--) {
+            const b = el('button', 'have' + (on === t ? ' on' : ''), `<div class="pic"></div><b>${t ? act.partName(id, t) : 'Hide it'}</b><span>${on === t ? 'On' : ''}</span>`); b.setAttribute('aria-label', `${U.name}. ${t ? act.partName(id, t) : 'Hide it'}${on === t ? '. On' : ''}`); if (t) list.push([$('.pic', b), `${id}:${t}`]); else $('.pic', b).innerHTML = `<i>${LS.icons.none}</i>`; b.onclick = () => act.wearPart(id, t); c.append(b);
           }
         } paintPics(list); return;
       }
@@ -78,7 +78,7 @@
       }
       const w = el('div', 'cards ' + tab);
       if (['car', 'style', 'paint', 'finish', 'deco'].includes(tab) && (act.shows('body') > 5 || act.shows('engine') > 2 || act.shows('coins') > 1)) { const b = el('button', 'clear', 'Bolt-ons in the way? Pick what shows'); b.onclick = () => { tab = 'parts'; act.sound('tap'); act.dropTrial(); act.refresh(true); act.tabbed('parts'); }; body.append(b); }      // with enough bolted on there is not much car left to see
-      if (SAYS[tab]) body.append(el('p', 'note', SAYS[tab])); body.append(w); const stock = (K.CAR[act.onNow('car')] || K.CAR[0]).stock, all = K.KIND[tab].map((q, i) => [q, i]); if (tab === 'car') all.sort((a, b) => a[0].p - b[0].p);
+      if (SAYS[tab]) body.append(el('p', 'note', SAYS[tab])); body.append(w); const stock = (K.CAR[act.onNow('car')] || K.CAR[0]).stock, all = K.KIND[tab].map((q, i) => [q, i]).filter(([q, i]) => K.has(tab, i, save) || !(q.dear || q.how === 'Not from round here')); if (tab === 'car') all.sort((a, b) => a[0].p - b[0].p);
       for (const [q0, i] of all) {
         const q = !i && stock && (tab === 'paint' || tab === 'finish') ? Object.assign({}, q0, { name: 'As it comes' }, tab === 'paint' ? { a: stock.a, b: stock.b } : { id: '', plain: 1 }) : q0;      // a car with its own colours: the first of these puts them back
         const have = K.has(tab, i, save), why = K.shut(tab, i, save), on = act.onNow(tab) === i, see = trial && trial.k === tab && trial.i === i, b = el('button', (on && !trial ? 'on' : '') + (see ? ' see' : '') + (have ? ' have' : '') + (why ? ' shut' : '') + (!have && !why && save.coins >= q.p ? ' can' : '') + (q.live ? ' live' : ''));

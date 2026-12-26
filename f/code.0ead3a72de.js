@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   // The order is part of the code: only ever add to the ends of these, never shuffle them.
-  const UPS = ['sling', 'wheels', 'body', 'coins', 'engine', 'fuel', 'wings', 'rocket'], GOALS = ['dist', 'coins', 'air', 'jump', 'perfect', 'flip', 'smash'], SEEN = ['rocket', 'kitchen', 'home', 'garage', 'out', 'flown', 'ours', 'men'], KINDS = ['car', 'paint', 'finish', 'deco', 'bump', 'hat', 'top'], MORE = ['style', 'boost', 'glow', 'man'], MAPS = ['road', 'level', 'kitchen'], AVG = [['got', 10], ['smash', 100], ['air', 10], ['jump', 10], ['dist', 1]];
+  const UPS = ['sling', 'wheels', 'body', 'coins', 'engine', 'fuel', 'wings', 'rocket'], GOALS = ['dist', 'coins', 'air', 'jump', 'perfect', 'flip', 'smash'], SEEN = ['rocket', 'kitchen', 'home', 'garage', 'out', 'flown', 'ours', 'men', 'yard', 'up', 'cheese', 'house', 'toured', 'tyla'], KINDS = ['car', 'paint', 'finish', 'deco', 'bump', 'hat', 'top'], MORE = ['style', 'boost', 'glow', 'man', 'yard'], MAPS = ['road', 'level', 'kitchen', 'moon', 'cheese', 'house'], AVG = [['got', 10], ['smash', 100], ['air', 10], ['jump', 10], ['dist', 1]];
   const STARS = 160, ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', whole = (v) => (v > 0 && isFinite(v) ? Math.min(Math.round(v), 2 ** 45) : 0);
   const check = (b, n) => { let c = 0xffff; for (let i = 0; i < n; i++) { c ^= b[i] << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; } return c; };
 
@@ -21,6 +21,7 @@
     put(KINDS.length); for (const k of KINDS) { put(w[k]); put((own[k] || []).reduce((t, i) => t + 2 ** i, 0)); } put(star.length); for (let i = 0; i < star.length; i += 2) put((star[i] | 0) + (star[i + 1] | 0) * 8);
     // The long kitchen, and how the car is drawn and what colour it burns, came later still. A code that stops short of here is from before the kitchen went all the way round.
     put(s.kit); put(MORE.length); for (const k of MORE) { put(w[k]); put((own[k] || []).reduce((t, i) => t + 2 ** i, 0)); } put(UPS.length); for (const id of UPS) { const q = (s.show || {})[id]; put(q === undefined ? 0 : q + 1); }      // and which look of each part shows: 0 for the newest
+    put(s.orb); put(s.far2 || s.arc); put(s.hrnd); put(s.hkit);      // and his own moon: how many times he has got round it, and how far this time
     b[0] = b.length + 2; const c = check(b, b.length); b.push(c >> 8, c & 255); let out = '', acc = 0, n = 0; for (const v of b) { acc = (acc << 8) | v; n += 8; while (n >= 5) { n -= 5; out += ABC[(acc >> n) & 31]; } acc &= (1 << n) - 1; } if (n) out += ABC[(acc << (5 - n)) & 31];
     return 'LS2-' + out.match(/.{1,4}/g).join('-');
   }
@@ -40,7 +41,9 @@
       s.wear = {}; s.own = {}; const kn = get(); for (let j = 0; j < kn; j++) { const on = get(); let m = get(); if (!KINDS[j]) continue; s.wear[KINDS[j]] = on; const a = []; for (let x = 0; m > 0; x++) { if (m % 2) a.push(x); m = Math.floor(m / 2); } if (a.length) s.own[KINDS[j]] = a; }
       s.star = []; const sn = get(); for (let j = 0; j < sn; j += 2) { const v = get(); s.star.push(v & 7); if (j + 1 < sn) s.star.push(v >> 3); } if (i >= L - 2) return s;
       s.kit = get(); const mo = get(); for (let j = 0; j < mo; j++) { const on = get(); let m = get(); if (!MORE[j]) continue; s.wear[MORE[j]] = on; const a = []; for (let x = 0; m > 0; x++) { if (m % 2) a.push(x); m = Math.floor(m / 2); } if (a.length) s.own[MORE[j]] = a; } if (i >= L - 2) return s;
-      s.show = {}; const po = get(); for (let j = 0; j < po; j++) { const q = get(); if (UPS[j] && q) s.show[UPS[j]] = q - 1; } return s;
+      s.show = {}; const po = get(); for (let j = 0; j < po; j++) { const q = get(); if (UPS[j] && q) s.show[UPS[j]] = q - 1; } if (i >= L - 2) return s;
+      s.orb = get(); s.arc = s.far2 = get(); if (i >= L - 2) return s;
+      s.hrnd = get(); s.hkit = get(); return s;      // the rest of the house
     } catch (e) { return null; }
   }
   return { pack, unpack };

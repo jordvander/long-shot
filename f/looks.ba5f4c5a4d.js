@@ -15,6 +15,8 @@
     { id: 'ink', name: 'Cartoon roadster', p: 20000, stock: { a: '#F1EBDD', b: '#2B2A2C', r: 0.6, m: 0, style: 'ink' } },
     { id: 'sketch', name: 'Unfinished sketch', p: 14000, stock: { a: '#DCD8CE', b: '#5B7FA6', r: 0.7, m: 0, style: 'sketch' } },
     { id: 'anime', name: 'Anime racer', p: 32000, stock: { a: '#D3202B', b: '#F4EFE4', r: 0.4, m: 0, style: 'anime' } },
+    // dear: costs more than anything a chest could give away, so it never comes out of one. It is on the yard's list too (see YARD).
+    { id: 'classic', name: 'The dream car', p: 12000000, dear: 1, stock: { a: '#0F4A31', b: '#EADFC4', r: 0.14, m: 0, clean: 1.16 } },
   ];
   const PAINT = [      // a: main colour, b: second colour. r, m: how rough and how metal it is while the finish is still "As found"
     { name: 'Scrap blue', a: '#5E7C8C', b: '#CDBF9C', p: 0 }, { name: 'Barn red', a: '#8E3222', b: '#D8CBA8', p: 0 }, { name: 'Tractor green', a: '#4B6A3B', b: '#DDBB4A', p: 0 }, { name: 'Taxi yellow', a: '#CF9A24', b: '#2B2723', p: 0 },
@@ -41,10 +43,12 @@
   const HAT = [
     { id: '', name: 'No hat', p: 0 }, { id: 'flat', name: 'Flat cap', p: 250 }, { id: 'santa', name: 'Santa hat', p: 0 }, { id: 'paper', name: 'Paper crown', p: 0, how: 'Finish the kitchen' }, { id: 'hard', name: 'Hard hat', p: 600 }, { id: 'cone', name: 'Traffic cone', p: 700 }, { id: 'cowboy', name: 'Cowboy hat', p: 900 },
     { id: 'chef', name: "Chef's hat", p: 1200 }, { id: 'colander', name: 'Colander', p: 1500 }, { id: 'viking', name: 'Viking helmet', p: 3000 }, { id: 'crown', name: 'The crown', p: 25000 },
+    { id: 'bowl', name: 'Space helmet', p: 0, how: 'Not from round here' },
   ];
   const TOP = [
     { id: '', name: 'Nothing', p: 0 }, { id: 'duck', name: 'Rubber duck', p: 200 }, { id: 'boot', name: 'Old boot', p: 300 }, { id: 'cone', name: 'Little cone', p: 400 }, { id: 'tap', name: 'Kitchen tap', p: 500 }, { id: 'flag', name: 'Chequered flag', p: 600 }, { id: 'gnome', name: 'Garden gnome', p: 900 }, { id: 'ball', name: 'Tennis ball', p: 1000 },
     { id: 'star', name: 'Star', p: 1500 }, { id: 'skull', name: 'Skull', p: 2500 }, { id: 'disco', name: 'Disco ball', p: 4000 },
+    { id: 'mouse', name: 'Moon mouse', p: 0, how: 'Not from round here' },
   ];
   // How the whole car is drawn, wheels, driver and all: see styles.js.
   const STYLE = [
@@ -63,7 +67,7 @@
     { id: 'gold', name: 'Gold', p: 2500, hex: '#FFC020' }, { id: 'lime', name: 'Lime', p: 900, hex: '#A6FF2A' }, { id: 'green', name: 'Green', p: 700, hex: '#1FEF78' }, { id: 'rainbow', name: 'Rainbow', p: 12000 },
   ];
   // Who is driving. All three are his from the start and never come out of a chest. id is also the name of the file somebody comes in: Dad has none, he comes with the game (dad.js).
-  const MAN = [{ id: '', name: 'Dad', p: 0 }, { id: 'danny', name: 'Danny', p: 0 }, { id: 'jordan', name: 'Jordan', p: 0 }];
+  const MAN = [{ id: '', name: 'Dad', p: 0 }, { id: 'danny', name: 'Danny', p: 0 }, { id: 'jordan', name: 'Jordan', p: 0 }, { id: 'tyla', name: 'Tyla', p: 0 }];
   const KIND = { car: CAR, paint: PAINT, finish: FINISH, deco: DECO, bump: BUMP, hat: HAT, top: TOP, style: STYLE, boost: BOOST, glow: GLOW, man: MAN }, KINDS = Object.keys(KIND);
 
   const fresh = () => ({ car: 0, paint: 0, finish: 0, deco: 0, bump: 0, hat: 0, top: 0, style: 0, boost: 0, glow: 0, man: 0 });
@@ -82,6 +86,23 @@
     out.suit = Object.assign({}, save.suit, { [from]: [save.paint | 0, ...KEPT.map((k) => w[k] | 0)] }); const s = out.suit[into] || [0, 0, 0, 0]; out.paint = s[0] | 0; KEPT.forEach((k, n) => { out.wear[k] = s[n + 1] | 0; }); return out;
   }
 
+  /* ---------- the yard ---------- */
+  // What there is to save up for once the car is as good as it gets. Each costs more than the last, stays at the start line for good, and can be put away and got out again. yard.js draws them.
+  // The order is part of the save code. car: this one is a car, and lives in the garage.
+  const YARD = [
+    { id: 'lights', name: 'Strings of lights', p: 10000, say: 'Like a pier, with more rust' }, { id: 'palms', name: 'Palm trees', p: 25000, say: 'Real tin. The flamingo is free' }, { id: 'tub', name: 'Hot tub', p: 60000, say: 'A skip with bubbles in it' },
+    { id: 'van', name: 'Chip van', p: 125000, say: 'Open all hours, and nobody else in the queue' }, { id: 'ball', name: 'Mirror ball', p: 250000, say: 'Hung off a tow truck, as it should be' }, { id: 'band', name: 'Brass band', p: 500000, say: 'They play every time you set off' },
+    { id: 'bangs', name: 'Fireworks', p: 1000000, say: 'Every launch goes off with a bang' }, { id: 'gates', name: 'Palace gates', p: 2000000, say: 'With your number plate over the top' }, { id: 'fountain', name: 'Fountain', p: 3000000, say: 'Marble, a bath and a kitchen sink' },
+    { id: 'statue', name: 'Gold statue of Dad', p: 5000000, say: 'As tall as the crane, and it turns' }, { id: 'yacht', name: 'The yacht', p: 8000000, say: 'No sea for miles, and it does not matter' }, { id: 'dream', name: 'The dream car', p: 12000000, car: 1, say: 'Never been rained on. Lives in the garage' },
+    { id: 'moon', name: 'The moon', p: 20000000, say: 'All of it. Dad\u2019s face comes as standard' },
+  ];
+  const DREAM = CAR.findIndex((q) => q.dear), BOWL = HAT.findIndex((q) => q.id === 'bowl'), MOUSE = TOP.findIndex((q) => q.id === 'mouse');
+  const owns = (i, save) => (YARD[i].car ? has('car', DREAM, save) : !!(save.own && save.own.yard && save.own.yard.includes(i)));
+  const away = (i, save) => !!(((save.wear && save.wear.yard) | 0) & (1 << i)), out = (i, save) => owns(i, save) && !away(i, save);      // his, and stood where he can see it
+  const wants = (save) => YARD.findIndex((q, i) => !owns(i, save));      // the next thing to save up for, or -1 when he has the lot
+  const stow = (i, save, on) => { const m = (save.wear.yard | 0) & ~(1 << i); save.wear.yard = on ? m : m | (1 << i); };
+  const settle = (i, save) => { if (YARD[i].car) give('car', DREAM, save); else give('yard', i, save); stow(i, save, true); };      // paid for
+
   /* ---------- chests ---------- */
   // The treasure chest is always a whole car. Nothing he already has ever comes out of one.
   const CHEST = [
@@ -90,7 +111,7 @@
     { name: 'Treasure chest', p: 9000, does: 'A whole new car. Which one is luck', kinds: ['car'] },
   ];
   function inside(n, save) {      // everything this chest could still hold, and how likely each is: dear things are rarer
-    const c = CHEST[n], out = []; for (const k of c.kinds) KIND[k].forEach((q, i) => { if (!q.p || has(k, i, save) || q.how || q.at !== undefined || (c.min && q.p < c.min) || (c.max && q.p > c.max) || (q.up && shut(k, i, save)) || (k === 'deco' && bare(save))) return; out.push({ k, i, w: 1 / Math.sqrt(q.p) }); }); return out;
+    const c = CHEST[n], out = []; for (const k of c.kinds) KIND[k].forEach((q, i) => { if (!q.p || q.dear || has(k, i, save) || q.how || q.at !== undefined || (c.min && q.p < c.min) || (c.max && q.p > c.max) || (q.up && shut(k, i, save)) || (k === 'deco' && bare(save))) return; out.push({ k, i, w: 1 / Math.sqrt(q.p) }); }); return out;
   }
   function draw(n, save, R) { const a = inside(n, save); if (!a.length) return null; let t = a.reduce((x, q) => x + q.w, 0) * (R || Math.random)(); for (const q of a) { t -= q.w; if (t <= 0) return q; } return a[a.length - 1]; }
   const grade = (q) => (q.p >= 20000 ? 3 : q.p >= 5000 ? 2 : q.p >= 900 ? 1 : 0), GRADE = ['Handy', 'Nice', 'Rare', 'One of a kind'];
@@ -99,5 +120,5 @@
   const GIFTS = [[3, 0], [6, 0], [9, 1], [12, 2], [16, 1], [20, 2], [25, 1], [30, 2]];
   const gift = (i) => GIFTS[i] || [30 + (i - GIFTS.length + 1) * 6, (i - GIFTS.length) % 3 === 2 ? 2 : 1];
 
-  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, STYLE, BOOST, GLOW, MAN, CHEST, GRADE, fresh, free, has, shut, give, swap, inside, draw, grade, gift };
+  return { KIND, KINDS, CAR, PAINT, FINISH, DECO, BUMP, HAT, TOP, STYLE, BOOST, GLOW, MAN, CHEST, GRADE, YARD, DREAM, BOWL, MOUSE, owns, away, out, wants, stow, settle, fresh, free, has, shut, give, swap, inside, draw, grade, gift };
 });

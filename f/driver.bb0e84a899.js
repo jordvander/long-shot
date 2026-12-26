@@ -17,10 +17,10 @@
     g.setAttribute('skinIndex', new T.BufferAttribute(bytes(D.s), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(bytes(D.w), 4, true)); g.setIndex(new T.BufferAttribute(new Uint16Array(bytes(D.i).buffer), 1)); return g;
   }
 
-  LS.Driver = function (scene, body, mat, id) {
+  LS.Driver = function (scene, body, mat, id, own) {      // own: paints of their own, when it is not the player's car
     const g = new T.Group(), B = {}, whose = (n) => (n ? window.MEN[n] : window.DAD), here = (n) => (LS.manHere(n || '') ? n || '' : ''); body.add(g);      // here: whoever was asked for, or Dad if they have not come down yet
     let who = here(id), D = whose(who), bones, m, arms, legs, hat = null;      // D: the file of whoever is driving. m: the skin. B: the bones by name
-    const cloth = LS.toy(true, { map: LS.pics[who || 'dad'], color: new T.Color(1.6, 1.6, 1.6) });      // the same stuff for all of them, with the picture of whoever is driving
+    const cloth = LS.toy(true, { map: LS.pics[who || 'dad'], color: new T.Color(1.6, 1.6, 1.6) }, false, own ? { key: '', uniforms: own } : null);      // the same stuff for all of them, with the picture of whoever is driving
     const hold = new T.Group(), wheel = new T.Mesh(LS.model('steer'), mat); hold.position.set(0, 1.315, -0.43); hold.rotation.x = 0.977; wheel.castShadow = true; wheel.frustumCulled = false; hold.add(wheel);
     const C = new V3(0, 1.315, -0.43), N = new V3(0, Math.cos(0.977), Math.sin(0.977));                          // middle of the steering wheel, and the way it faces
 
@@ -51,12 +51,12 @@
     // Somebody else gets in. His hat goes on their head, and everything that was only his is thrown away: the skin, its outline if he was drawn, and his picture. So there is only ever one of them on the graphics chip.
     function change(n) {
       n = here(n); if (n === who) return; const was = { m, root: bones[0], pic: cloth.map }; who = n; D = whose(n); cloth.map = LS.pics[n || 'dad']; build(); sit(); settle();
-      for (const o of [...g.children]) if (o === was.m || o === was.root || o.userData.drawn) g.remove(o); was.m.geometry.dispose(); was.m.skeleton.dispose(); was.pic.dispose();
+      for (const o of [...g.children]) if (o === was.m || o === was.root || o.userData.drawn) g.remove(o); was.m.geometry.dispose(); was.m.skeleton.dispose(); if (!own) was.pic.dispose();
     }
     build(); g.add(hold);
 
     const S = { bob: new Spring(230, 7), nod: new Spring(120, 6), tip: new Spring(120, 6), turn: new Spring(80, 11), up: new Spring(120, 11), kick: new Spring(90, 9), lean: new Spring(90, 9), squash: new Spring(300, 9), back: new Spring(80, 8), jaw: new Spring(190, 11), lidU: new Spring(260, 17), lidD: new Spring(260, 17), brow: new Spring(170, 10), cross: new Spring(120, 12), tail: new Spring(130, 6), gx: new Spring(190, 15), gy: new Spring(190, 15), roll: new Spring(120, 9), palm: new Spring(60, 11), steer: new Spring(150, 17),
-      hairB: new Spring(62, 4.6), hairR: new Spring(70, 5), hairL: new Spring(66, 5), outR: new Spring(70, 5), outL: new Spring(66, 5), sway: new Spring(58, 4.4), lag: new Spring(80, 10), mop: new Spring(210, 7), mopX: new Spring(120, 6), mopZ: new Spring(120, 6) };
+      hairB: new Spring(62, 4.6), hairR: new Spring(70, 5), hairL: new Spring(66, 5), outR: new Spring(70, 5), outL: new Spring(66, 5), sway: new Spring(58, 4.4), hairT: new Spring(46, 4.2), swayT: new Spring(44, 4), lag: new Spring(80, 10), mop: new Spring(210, 7), mopX: new Spring(120, 6), mopZ: new Spring(120, 6) };
     const ONE = [1, 1, 1], stop = (s, to, lo, dt) => { if (s.to(to, dt) < lo) { s.x = lo; s.v = Math.abs(s.v) * 0.3; } return s.x; }, lidRest = () => (D.lid === undefined ? 0.25 : D.lid);      // stop: hair does not swing into his neck. lidRest: how far open his eyes are when nothing is happening
     let t = 0, dizzy = 0, glance = 0, glanceY = 0, glanceT = 0, blink = 2, shock = 0, wave = 4;
 
@@ -84,6 +84,7 @@
         const up_ = wind * (0.24 + 0.09 * n(27, 0) + 0.07 * n(41, 1)) + (fly ? clamp(-o.vy * 0.045, -0.12, 0.8) : 0) + Math.max(0, bob) * 2, lag = S.lag.to(look, dt) - look;
         if (B.hairB) {
           B.hairB.rotation.set(-stop(S.hairB, clamp(up_ + nod * 0.7, -0.03, 1.1), -0.05, dt), 0, S.sway.to(clamp(lag * 0.9 - tip * 0.6, -0.5, 0.5), dt));
+          if (B.hairT) B.hairT.rotation.set(-stop(S.hairT, clamp(up_ * 0.62 + nod * 0.25 + 0.05 * wind * n(23, 2.4), -0.02, 0.8), -0.04, dt), 0, S.swayT.to(clamp(lag * 0.8 - tip * 0.35, -0.42, 0.42), dt));      /* very long hair has an end of its own, which gets there after the rest */
           for (const [k, s] of [['R', 1], ['L', -1]]) B['hair' + k].rotation.set(-S['hair' + k].to(clamp(up_ * 0.8 + nod * 0.7 - s * lag * 0.9, -0.4, 1), dt), 0, s * stop(S['out' + k], clamp(up_ * 0.35 - s * tip * 0.8, -0.04, 0.9), -0.06, dt));
         }
         if (B.mop) { const q = clamp(S.mop.to(clamp(bob * 2.2 + (fly ? clamp(-o.vy * 0.014, -0.08, 0.20) : 0), -0.18, 0.28), dt), -0.24, 0.32), w = hat && D.hat && D.hat.mop || ONE; B.mop.scale.set(w[0] * (1 - q * 0.4), w[1] * (1 + q), w[2] * (1 - q * 0.4)); B.mop.rotation.set(-S.mopX.to(clamp(nod * 0.25 + up_ * 0.2, -0.16, 0.2), dt), 0, S.mopZ.to(clamp(lag * 0.25 - tip * 0.25, -0.14, 0.14), dt)); }
@@ -94,7 +95,7 @@
       for (const a of arms) {
         const p = a.s > 0 ? 0 : 1.9, sp = wild ? 21 : glad ? 9 : 13, am = wild ? 1.5 : 1; a.to.copy(a.grip).sub(C).applyAxisAngle(N, st).add(C);
         if (up > 0.01) { const u = clamp(up, 0, 1.15); if (glad) v[10].set(a.s * 0.44, 1.92 + 0.20 * Math.abs(n(sp, p * 0.4)), -0.34); else v[10].set(a.s * (0.52 + 0.14 * n(sp * 0.8, p) * am), 2.02 + 0.15 * n(sp, p) * am - clamp(o.vy * 0.012, -0.1, 0.16), -0.20 + 0.26 * n(sp * 0.9, p + 1.3) * am); a.to.lerp(v[10], u); }
-        if (palm > 0.01 && a.s > 0) a.to.lerp(v[10].set(0.13, 1.745, -0.585), palm); if (hi && a.s < 0) a.to.lerp(v[10].set(-0.62 + 0.12 * n(11, 0), 1.98, -0.36), clamp(Math.min(-wave, wave + 1.9) * 4, 0, 1));
+        if (palm > 0.01 && a.s > 0) a.to.lerp(v[10].set(0.13, 1.745, -0.585), palm); if (o.hold && a.s > 0) a.to.set(o.hold[0], o.hold[1], o.hold[2]); if (hi && a.s < 0) a.to.lerp(v[10].set(-0.62 + 0.12 * n(11, 0), 1.98, -0.36), clamp(Math.min(-wave, wave + 1.9) * 4, 0, 1));
         a.at.lerp(a.to, Math.min(1, dt * 26)); a.go(a.at, up * 0.8);
       }
       // feet: on the floor, or anywhere but
@@ -102,9 +103,9 @@
     }
     // A hat sits on the head bone, so it nods, squashes and spins with him. sit is the one place that says how it goes on whoever this is.
     const sit = () => { if (!hat) return; B.head.add(hat); const h = D.hat || {}, a = h.at || [0, 0, 0]; hat.position.set(a[0] * CM, a[1] * CM, a[2] * CM); hat.scale.setScalar(h.big || 1); };
-    function wear(id) { const n = id && LS.has('hat_' + id) ? 'hat_' + id : ''; if (hat && hat.userData.n === n) return; if (hat) { B.head.remove(hat); hat = null; } if (!n) return; hat = new T.Mesh(LS.model(n), mat); hat.castShadow = hat.receiveShadow = true; hat.frustumCulled = false; hat.userData.n = n; sit(); }
+    function wear(id) { const n = id && LS.has('hat_' + id) ? 'hat_' + id : ''; if (hat && hat.userData.n === n) return; if (hat) { B.head.remove(hat); hat = null; } if (!n) return; hat = new T.Mesh(LS.model(n), mat); hat.castShadow = hat.receiveShadow = true; hat.frustumCulled = false; hat.userData.n = n; if (id === 'bowl' && LS.bowl) hat.add(LS.bowl()); sit(); }
     function settle() { for (const k in S) S[k].set(0); S.lidU.set(lidRest()); S.lidD.set(-0.40); dizzy = shock = 0; blink = 1.5; for (const a of arms) a.at.copy(a.grip); for (const l of legs) l.at.copy(l.rest); }
     return { g, get mesh() { return m; }, bones: B, get neck() { return B.head; }, get who() { return who; }, change, update, wear, settle, get hat() { return hat; }, hello(side) { wave = 0.45; glance = side < 0 ? -0.62 : 0.36; glanceY = 0.06; glanceT = 2.7; },      // a wave, at whoever is stood in front of him: 1 on his left, -1 on his right
-       throwCap() { shock = 1.2; }, dizzy(s) { dizzy = Math.max(dizzy, s); }, floor() {}, jolt(n) { S.bob.v -= n * 0.8; S.brow.v += n * 6; S.jaw.v += n * 2.2; S.hairB.v += n * 1.6; S.hairR.v += n * 1.2; S.hairL.v += n * 1.4; S.mop.v += n * 1.5; }, shock(s) { shock = s; } };
+       throwCap() { shock = 1.2; }, dizzy(s) { dizzy = Math.max(dizzy, s); }, floor() {}, jolt(n) { S.bob.v -= n * 0.8; S.brow.v += n * 6; S.jaw.v += n * 2.2; S.hairB.v += n * 1.6; S.hairT.v += n * 1.3; S.hairR.v += n * 1.2; S.hairL.v += n * 1.4; S.mop.v += n * 1.5; }, shock(s) { shock = s; } };
   };
 })();

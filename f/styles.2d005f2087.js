@@ -189,7 +189,7 @@
     vec3 nz(vec2 uv, float k){ return textureLod(uNoise, uv, max(0.0, log2(k * 256.0 * uPix * length(vMv)) + 0.35)).rgb; }`;
   const fillMat = (id, o, what) => new T.ShaderMaterial({      // what: part, panel (carries stickers), man, plate
     side: what === 'plate' ? T.DoubleSide : T.FrontSide, lights: true, fog: true, name: id + ' ' + what, defines: Object.assign({}, what === 'man' ? { MAN: 1 } : what === 'plate' ? { PLATE: 1 } : {}, LS.lite ? { LITE: 1 } : {}, what === 'man' ? { FLESH: (o.flesh === undefined ? 0.6 : o.flesh).toFixed(2), LOWER: (o.lower === undefined ? 0.6 : o.lower).toFixed(2) } : {}),
-    uniforms: Object.assign(T.UniformsUtils.merge([T.UniformsLib.lights, T.UniformsLib.fog]), { uMap: { value: null }, uHead: { value: new T.Vector3() }, uDad: { value: 1 }, uStick: { value: what === 'panel' ? 1 : 0 }, uPaint: U.uPaint, uPaint2: U.uPaint2, uFinish: U.uFinish, uShine: U.uShine, uDeco: U.uDeco, uDecoOn: U.uDecoOn, uNoise: U.uNoise, uPix: U.uPix, uTime: U.uTime, uFloor: U.uFloor, uHaze: U.uHaze, uFog: U.uFog, uSunV: U.uSunV }, G, LS.bendU()),
+    uniforms: Object.assign(T.UniformsUtils.merge([T.UniformsLib.lights, T.UniformsLib.fog]), { uMap: { value: null }, uHead: { value: new T.Vector3() }, uDad: { value: 1 }, uFair: { value: 0 }, uStick: { value: what === 'panel' ? 1 : 0 }, uPaint: U.uPaint, uPaint2: U.uPaint2, uFinish: U.uFinish, uShine: U.uShine, uDeco: U.uDeco, uDecoOn: U.uDecoOn, uNoise: U.uNoise, uPix: U.uPix, uTime: U.uTime, uFloor: U.uFloor, uHaze: U.uHaze, uFog: U.uFog, uSunV: U.uSunV }, G, LS.bendU()),
     vertexShader: `#include <common>
       #include <skinning_pars_vertex>
       #include <shadowmap_pars_vertex>
@@ -214,13 +214,13 @@
         #endif
         #include <worldpos_vertex>
         #include <shadowmap_vertex>
-        vQ = (uInv * worldPosition).xyz;
+        vQ = (uInv * modelMatrix * vec4(transformed, 1.0)).xyz;      // not three's own worldPosition: that is only there while shadows are on, and a slow phone turns them off
       }`,
     fragmentShader: `${LIGHT}
       varying vec4 vC, vM; varying vec3 vP, vQ, vN, vNo, vMv; varying vec2 vUv; varying float vFogDepth; uniform vec3 fogColor, uHaze, uSunV, uPaint, uPaint2, uLit, uUp, uEyeC; uniform vec4 uFinish, uShine; uniform float fogFar, uFog, uPix, uTime, uStick, uDecoOn; uniform sampler2D uDeco, uMap; uniform mat4 uInv;
       ${NOISE} ${PRINT} ${LS.LIVE} ${o.pars || ''}
       #ifdef MAN
-        uniform vec3 uHead; uniform float uDad;      // uDad: 1 when it is dad, 0 when it is anybody else. His hair is white and he has a smudge on his cheek; nobody else's is, and nobody else has
+        uniform vec3 uHead; uniform float uDad, uFair;      // uDad: 1 when it is dad, 0 when it is anybody else. His hair is white and he has a smudge on his cheek; nobody else's is, and nobody else has
       #endif
       vec3 seen(vec3 c){ return pow(max(c, 0.0), vec3(0.4545)); }
       void main(){
@@ -292,9 +292,14 @@
       hull: { lay: [[1.15, 0.0, 0, 0, '#0B0712'], [2.5, 0.42, 0, 0, '#0B0712'], [2.2, 0.62, -2.2, 0.7, '#12C8F0'], [2.2, 0.62, 2.2, -0.7, '#FF2F7E']], vary: [0.42, 0.34], thin: [0.36, 0.72] },
       line: { pen: [1.25, 0.15, 0.5, 1], ink: '#0B0712', taper: true, least: 9 },
       fill: `
+        #ifdef MAN
+          #define FACEDOTS mix(dots(fp, pitch, 0.38, k), 0.34 * soft_(0.16, k, 0.02) + 0.22 * soft_(0.42, k, 0.02), uFair)      // printer's dots along her jaw look like stubble: two flat tints there instead
+        #else
+          #define FACEDOTS dots(fp, pitch, 0.38, k)
+        #endif
         vec3 flat_ = rich(base, 1.45, 1.12), dark = pow(flat_, vec3(1.8)) * vec3(0.80, 0.56, 0.95) + vec3(0.03, 0.0, 0.08); pitch = clamp(uSize * 0.028, 3.9, 6.2);
         float shade = 1.0 - soft_(0.37, tone, 0.012), mid = sat((0.70 - tone) / 0.30) * (1.0 - shade), k = mid * 0.78; vec2 o_ = vec2(0.75, -0.5);
-        if (skin_ > 0.5) { dark = flat_ * vec3(0.86, 0.60, 0.62); col = mix(flat_, dark, shade); col *= mix(vec3(1.0), vec3(1.0, 0.66, 0.62), dots(fp, pitch, 0.38, k)); col = mix(col, vec3(0.10, 0.04, 0.09), max(smoothstep(0.05, 0.11, -line_), smoothstep(0.24, 0.32, -inky_)) * 0.9); }
+        if (skin_ > 0.5) { dark = flat_ * vec3(0.86, 0.60, 0.62); col = mix(flat_, dark, shade); col *= mix(vec3(1.0), vec3(1.0, 0.66, 0.62), FACEDOTS); col = mix(col, vec3(0.10, 0.04, 0.09), max(smoothstep(0.05, 0.11, -line_), smoothstep(0.24, 0.32, -inky_)) * 0.9); }
         else {
           col = mix(flat_, dark, shade); col *= mix(vec3(1.0), vec3(0.30, 0.80, 1.0), dots(fp + o_, pitch, 0.38, k)); col *= mix(vec3(1.0), vec3(1.0, 0.34, 0.66), dots(fp - o_, pitch, 0.38, k));
           float deep = sat((0.235 - tone) / 0.12); col = mix(col, vec3(0.05, 0.02, 0.09), lines(fp, pitch * 1.05, 0.78, deep * 0.8)); float glint_ = step(0.955, dot(reflect(v, n), uLit)) * step(vM.x, 0.62) * (1.0 - shade);
@@ -411,7 +416,7 @@
     const all = []; root.traverse((m) => { if (m.isMesh && !m.userData.drawn) all.push(m); });
     for (const m of all) {
       const std = m.userData.std || (m.userData.std = m.material), what = std === car.mat ? 'part' : std === car.skin ? 'panel' : m === man.mesh ? 'man' : m === car.plate ? 'plate' : ''; if (!what) continue; strip(m); if (what === 'man') for (const c of [...m.parent.children]) if (c.userData.drawn) m.parent.remove(c);
-      if (!S) { m.material = std; continue; } m.material = Q.fill[what]; if (what === 'man' || what === 'plate') Q.fill[what].uniforms.uMap.value = std.map; if (what === 'man') { Q.fill.man.uniforms.uHead.value.copy(headOf(m)); Q.fill.man.uniforms.uDad.value = man.who ? 0 : 1; } if (what === 'plate') continue;
+      if (!S) { m.material = std; continue; } m.material = Q.fill[what]; if (what === 'man' || what === 'plate') Q.fill[what].uniforms.uMap.value = std.map; if (what === 'man') { Q.fill.man.uniforms.uHead.value.copy(headOf(m)); Q.fill.man.uniforms.uDad.value = man.who ? 0 : 1; Q.fill.man.uniforms.uFair.value = man.who === 'tyla' ? 1 : 0; } if (what === 'plate') continue;
       const H = shapeOf(m.geometry), n = LS.lite ? 2 : STY[S].hull.lay.length; H.hull.instanceCount = n; let h;
       if (what === 'man') { h = new T.SkinnedMesh(H.hull, Q.hullMan); h.bind(m.skeleton, m.bindMatrix); m.parent.add(h); } else { h = new T.Mesh(H.hull, Q.hull); m.add(h); }
       h.userData.drawn = true; h.frustumCulled = false; h.renderOrder = 1; h.raycast = skip; if (what !== 'man' && Q.line && !LS.lite) { if (lined(m.geometry)) ink(m); else queue.push(m); }
