@@ -9,6 +9,11 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+Callum's car (m3_model.js)
+"BMW M3 (G80)" by Cherk, https://sketchfab.com/3d-models/bmw-m3-g80-e7d8be35e2f34b7f84e0543fff7fda27
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Changed for this game: reshaped, thinned out, opened up and repainted, with new wheels, lamps, letters and cabin. The lightning and the lettering on it are the game's own. BMW and M3 are trade marks of their owner, who has nothing to do with this game.
+
 Lettering (fonts.css)
 SIL Open Font License 1.1, https://openfontlicense.org
 Black Ops One: Copyright (c) 2011, James Grieshaber (james@typeco.com), with Reserved Font Names "Black Ops" and "Black Ops One".
